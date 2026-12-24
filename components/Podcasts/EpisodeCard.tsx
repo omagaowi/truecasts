@@ -6,7 +6,13 @@ import { useColorScheme } from "~/lib/useColorScheme";
 
 import Entypo from "@expo/vector-icons/Entypo"
 
-const EpisodeCard =  ({ episode })  => {
+type Episode = {
+  title: string;
+  date: string;
+  duration: string | null;
+};
+
+const EpisodeCard = ({ episode }: { episode: Episode }) => {
     const [width,  setWidth] = useState(0)
     const theme = useColorScheme()
   return (

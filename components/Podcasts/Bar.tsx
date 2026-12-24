@@ -13,7 +13,7 @@ const PodcastsBar = () => {
         style={{ fontFamily: "Poppins_700Bold" }}
         className="font-bold text-[22px] text-primaryT"
       >
-        My Podcasts
+        My Movies & TV
       </Text>
     </View>
   );

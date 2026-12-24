@@ -5,7 +5,7 @@ import { Info, Plus, PlusCircle } from "lucide-react-native";
 import EpisodeList from "./List";
 
 const PodDetails = () => {
-  const [width, setWidth] = useState();
+  const [width, setWidth] = useState<number>();
   return (
     <ScrollView className="w-full">
       <View className="w-full items-center">
@@ -18,7 +18,7 @@ const PodDetails = () => {
           }}
         >
           <Image
-            source={require("../../assets/images/pod5.jpg")}
+            source={require("../../assets/images/movie1.jpg")}
             style={{ width: "100%", height: width }}
             resizeMode="cover"
             className="rounded-md"
@@ -31,7 +31,7 @@ const PodDetails = () => {
           numberOfLines={1}
           ellipsizeMode="tail"
         >
-          The Waveform Podcast
+          Movie Details
         </Text>
         <Text
           className="text-brand text-[17px] font-semibold"

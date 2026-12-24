@@ -1,0 +1,226 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StatusBar,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Video, ResizeMode, AVPlaybackStatus } from "expo-av";
+import Slider from "@react-native-community/slider";
+
+interface VideoPlayerProps {
+  visible: boolean;
+  streamUrl: string | null;
+  title?: string;
+  onClose: () => void;
+}
+
+function formatTime(millis: number): string {
+  const totalSeconds = Math.floor(millis / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) {
+    return `${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+  }
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
+const VideoPlayer = ({ visible, streamUrl, title, onClose }: VideoPlayerProps) => {
+  const videoRef = useRef<Video>(null);
+  const [status, setStatus] = useState<AVPlaybackStatus | null>(null);
+  const [showControls, setShowControls] = useState(true);
+  const [isSeeking, setIsSeeking] = useState(false);
+  const hideControlsTimeout = useRef<NodeJS.Timeout | null>(null);
+
+  const isLoaded = status?.isLoaded ?? false;
+  const isPlaying = isLoaded && status.isPlaying;
+  const isBuffering = isLoaded && status.isBuffering;
+  const position = isLoaded ? status.positionMillis : 0;
+  const duration = isLoaded ? status.durationMillis ?? 0 : 0;
+
+  useEffect(() => {
+    if (visible && streamUrl) {
+      videoRef.current?.playAsync();
+    }
+    return () => {
+      videoRef.current?.pauseAsync();
+    };
+  }, [visible, streamUrl]);
+
+  useEffect(() => {
+    if (showControls && isPlaying && !isSeeking) {
+      hideControlsTimeout.current = setTimeout(() => {
+        setShowControls(false);
+      }, 3000);
+    }
+    return () => {
+      if (hideControlsTimeout.current) {
+        clearTimeout(hideControlsTimeout.current);
+      }
+    };
+  }, [showControls, isPlaying, isSeeking]);
+
+  const toggleControls = () => {
+    setShowControls((prev) => !prev);
+  };
+
+  const togglePlayPause = async () => {
+    if (!videoRef.current) return;
+    if (isPlaying) {
+      await videoRef.current.pauseAsync();
+    } else {
+      await videoRef.current.playAsync();
+    }
+  };
+
+  const handleSeek = async (value: number) => {
+    if (!videoRef.current || !duration) return;
+    await videoRef.current.setPositionAsync(value * duration);
+    setIsSeeking(false);
+  };
+
+  const handleClose = () => {
+    videoRef.current?.pauseAsync();
+    onClose();
+  };
+
+  const seekBackward = async () => {
+    if (!videoRef.current) return;
+    const newPosition = Math.max(0, position - 10000);
+    await videoRef.current.setPositionAsync(newPosition);
+  };
+
+  const seekForward = async () => {
+    if (!videoRef.current || !duration) return;
+    const newPosition = Math.min(duration, position + 10000);
+    await videoRef.current.setPositionAsync(newPosition);
+  };
+
+  if (!visible || !streamUrl) return null;
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="fade"
+      supportedOrientations={["portrait", "landscape"]}
+      onRequestClose={handleClose}
+    >
+      <StatusBar hidden />
+      <View className="flex-1 bg-black">
+        <Pressable
+          className="flex-1 justify-center items-center"
+          onPress={toggleControls}
+        >
+          <Video
+            ref={videoRef}
+            source={{ uri: streamUrl }}
+            style={{ width: "100%", height: "100%" }}
+            resizeMode={ResizeMode.CONTAIN}
+            shouldPlay
+            onPlaybackStatusUpdate={setStatus}
+          />
+
+          {/* Buffering indicator */}
+          {isBuffering && (
+            <View className="absolute inset-0 justify-center items-center">
+              <ActivityIndicator size="large" color="#E53935" />
+            </View>
+          )}
+        </Pressable>
+
+        {/* Controls overlay */}
+        {showControls && (
+          <View className="absolute inset-0">
+            {/* Top bar */}
+            <View className="flex-row items-center px-4 pt-12 pb-4 bg-black/50">
+              <TouchableOpacity
+                onPress={handleClose}
+                hitSlop={16}
+                className="p-2"
+              >
+                <Ionicons name="arrow-back" size={24} color="#fff" />
+              </TouchableOpacity>
+              {title && (
+                <Text
+                  className="text-white text-base ml-3 flex-1"
+                  style={{ fontFamily: "Poppins_700Bold" }}
+                  numberOfLines={1}
+                >
+                  {title}
+                </Text>
+              )}
+            </View>
+
+            {/* Center controls */}
+            <View className="flex-1 flex-row justify-center items-center">
+              <TouchableOpacity
+                onPress={seekBackward}
+                className="p-4 mx-6"
+                activeOpacity={0.7}
+              >
+                <Ionicons name="play-back" size={32} color="#fff" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={togglePlayPause}
+                className="w-20 h-20 rounded-full bg-white/20 justify-center items-center"
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name={isPlaying ? "pause" : "play"}
+                  size={40}
+                  color="#fff"
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={seekForward}
+                className="p-4 mx-6"
+                activeOpacity={0.7}
+              >
+                <Ionicons name="play-forward" size={32} color="#fff" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Bottom bar with seek */}
+            <View className="px-4 pb-10 pt-4 bg-black/50">
+              <View className="flex-row items-center mb-2">
+                <Text
+                  className="text-white text-xs w-14"
+                  style={{ fontFamily: "Poppins_400Regular" }}
+                >
+                  {formatTime(position)}
+                </Text>
+                <Slider
+                  style={{ flex: 1, height: 40 }}
+                  minimumValue={0}
+                  maximumValue={1}
+                  value={duration > 0 ? position / duration : 0}
+                  onSlidingStart={() => setIsSeeking(true)}
+                  onSlidingComplete={handleSeek}
+                  minimumTrackTintColor="#E53935"
+                  maximumTrackTintColor="#666"
+                  thumbTintColor="#E53935"
+                />
+                <Text
+                  className="text-white text-xs w-14 text-right"
+                  style={{ fontFamily: "Poppins_400Regular" }}
+                >
+                  {formatTime(duration)}
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+      </View>
+    </Modal>
+  );
+};
+
+export default VideoPlayer;

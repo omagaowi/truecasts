@@ -1,24 +1,37 @@
 import { useRouter } from "expo-router";
-import { Dimensions, Image, Text, TouchableOpacity, View } from "react-native";
+import {
+  Dimensions,
+  Image,
+  ImageSourcePropType,
+  Text,
+  TouchableOpacity,
+} from "react-native";
 
-const PodcastCard = ({ item }) => {
+type MediaItem = {
+  title: string;
+  image: ImageSourcePropType;
+  key: string;
+};
+
+const MediaCard = ({ item }: { item: MediaItem }) => {
   const { width } = Dimensions.get("window");
-  const itemSize = width / 2;
+  const cardWidth = (width - 48) / 2;
+  const cardHeight = cardWidth * 1.5; // 2:3 aspect ratio (TMDB poster standard)
   const router = useRouter();
+
   return (
     <TouchableOpacity
-      className="w-1/2 mb-[40px] aspect-square p-2"
-      onPress={() => {
-        router.navigate("/podcast/123");
-      }}
+      style={{ width: cardWidth, marginBottom: 24, marginHorizontal: 6 }}
+      onPress={() => router.navigate("/podcast/123")}
+      activeOpacity={0.8}
     >
       <Image
         source={item.image}
-        className="w-full h-full rounded"
-        resizeMode="cover" // or "contain"
+        style={{ width: cardWidth, height: cardHeight, borderRadius: 8 }}
+        resizeMode="cover"
       />
       <Text
-        className="mt-2 font-semibold text-primaryT text-base"
+        className="mt-2 text-primaryT text-base"
         numberOfLines={1}
         style={{ fontFamily: "Poppins_700Bold" }}
         ellipsizeMode="tail"
@@ -29,4 +42,4 @@ const PodcastCard = ({ item }) => {
   );
 };
 
-export default PodcastCard;
+export default MediaCard;

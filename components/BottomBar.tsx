@@ -1,63 +1,53 @@
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
-import { Button } from "./ui/button";
 import { Download, HomeIcon, Search } from "lucide-react-native";
-import { useColorScheme } from "~/lib/useColorScheme";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const ACTIVE = "#E53935";
+const INACTIVE = "#a1a1a1";
+
+const TABS = [
+  { label: "Home", path: "/", Icon: HomeIcon },
+  { label: "Search", path: "/search", Icon: Search },
+  { label: "Downloads", path: "/signup", Icon: Download },
+] as const;
 
 export default function BottomBar() {
-  const theme = useColorScheme();
-  // console.log(theme)
-
+  const insets = useSafeAreaInsets();
   const router = useRouter();
+  const pathname = usePathname();
 
   return (
     <View
       className="
-        absolute w-[100%] flex-row justify-around items-center h-[70px]
+        absolute w-[100%] flex-row justify-around items-center
         bg-[#fff]
         dark:bg-[black]
         native:bottom-0
         shadow-xl
       "
+      style={{ height: 70 + insets.bottom, paddingBottom: insets.bottom }}
     >
-      <TouchableOpacity
-        className="flex items-center justify-center h-[100%] w-[33.3%]"
-        onPress={() => {
-          router.navigate("/");
-        }}
-      >
-        <HomeIcon
-          size={20}
-          color={theme.colorScheme == "dark" ? "#fff" : "#000"}
-          className="dark:bg-[#fff]"
-        />
-        <Text className="text-[13px] dark:text-[#a1a1a1] ">Home</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        className="flex items-center justify-center h-[100%] w-[33.3%]"
-        onPress={() => {
-          router.navigate("/search");
-        }}
-      >
-        <Search
-          size={20}
-          color={theme.colorScheme == "dark" ? "#fff" : "#000"}
-        />
-        <Text className="text-[13px] dark:text-[#a1a1a1]">Search</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        className="flex items-center justify-center h-[100%] w-[33.3%]"
-        onPress={() => {
-          router.navigate("/signup");
-        }}
-      >
-        <Download
-          size={18}
-          color={theme.colorScheme == "dark" ? "#fff" : "#000"}
-        />
-        <Text className="text-[14px] dark:text-[#a1a1a1]">Downloads</Text>
-      </TouchableOpacity>
+      {TABS.map(({ label, path, Icon }) => {
+        const active = pathname === path;
+        const color = active ? ACTIVE : INACTIVE;
+        return (
+          <TouchableOpacity
+            key={path}
+            className="flex items-center justify-center h-[100%] w-[33.3%]"
+            onPress={() => router.navigate(path)}
+          >
+            <Icon size={20} color={color} />
+            <Text
+              className="text-[13px] mt-1"
+              style={{ color, fontFamily: active ? "Poppins_700Bold" : "Poppins_400Regular" }}
+            >
+              {label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 }

@@ -1,0 +1,89 @@
+import { useState, useCallback } from "react";
+import { useStream } from "~/lib/useStream";
+import { TorrentOption } from "~/lib/qualitySheet";
+import StreamLoader from "./StreamLoader";
+import VideoPlayer from "./VideoPlayer";
+
+interface StreamManagerProps {
+  onStreamStart?: () => void;
+  onStreamEnd?: () => void;
+}
+
+let streamManagerCallback: ((option: TorrentOption, title: string) => void) | null = null;
+
+export const startStreamFromQuality = (option: TorrentOption, title: string) => {
+  console.log("[StreamManager] startStreamFromQuality called:", title, "callback exists:", !!streamManagerCallback);
+  streamManagerCallback?.(option, title);
+};
+
+const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
+  const stream = useStream();
+  const [title, setTitle] = useState<string>("");
+  const [currentMagnet, setCurrentMagnet] = useState<string | null>(null);
+  const [showLoader, setShowLoader] = useState(false);
+  const [showPlayer, setShowPlayer] = useState(false);
+
+  const handleStartStream = useCallback(
+    async (option: TorrentOption, movieTitle: string) => {
+      console.log("[StreamManager] handleStartStream:", movieTitle);
+      setTitle(movieTitle);
+      setCurrentMagnet(option.magnet);
+      setShowLoader(true);
+      setShowPlayer(false);
+      onStreamStart?.();
+
+      try {
+        const url = await stream.startStream(option.magnet);
+        console.log("[StreamManager] Stream ready, showing player. URL:", url);
+        setShowLoader(false);
+        setShowPlayer(true);
+      } catch (err) {
+        console.error("[StreamManager] Stream failed:", err);
+        // Error state is handled by useStream
+      }
+    },
+    [stream, onStreamStart]
+  );
+
+  // Register callback for external calls
+  streamManagerCallback = handleStartStream;
+
+  const handleClose = useCallback(() => {
+    setShowLoader(false);
+    setShowPlayer(false);
+    stream.reset();
+    setCurrentMagnet(null);
+    onStreamEnd?.();
+  }, [stream, onStreamEnd]);
+
+  const handleRetry = useCallback(() => {
+    if (currentMagnet) {
+      stream.reset();
+      handleStartStream(
+        { magnet: currentMagnet } as TorrentOption,
+        title
+      );
+    }
+  }, [currentMagnet, title, stream, handleStartStream]);
+
+  return (
+    <>
+      <StreamLoader
+        visible={showLoader}
+        message={stream.message}
+        title={title}
+        isError={stream.isError}
+        onClose={handleClose}
+        onRetry={stream.isError ? handleRetry : undefined}
+      />
+      <VideoPlayer
+        visible={showPlayer}
+        streamUrl={stream.streamUrl}
+        title={title}
+        onClose={handleClose}
+      />
+    </>
+  );
+};
+
+export default StreamManager;

@@ -8,7 +8,7 @@ import AntDesign from '@expo/vector-icons/AntDesign';
 
 const NowPlaying = () => {
   const { height } = Dimensions.get("window");
-  const [width, setWidth] = useState();
+  const [width, setWidth] = useState<number>();
   const theme = useColorScheme();
 
   const [displayValue, setDisplayValue] = useState(0);
@@ -35,7 +35,7 @@ const NowPlaying = () => {
         }}
       >
         <Image
-          source={require("../assets/images/pod5.jpg")}
+          source={require("../assets/images/movie1.jpg")}
           style={{ width: "100%", height: width }}
           resizeMode="cover"
         />
@@ -52,7 +52,7 @@ const NowPlaying = () => {
             numberOfLines={1}
             ellipsizeMode="tail"
           >
-            The WaveForm Podcast
+            Now Playing
           </Text>
         </View>
         <View className="w-full flex-row mt-[50px] justify-center">
