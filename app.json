@@ -1,5 +1,7 @@
 {
   "expo": {
+    "name": "truestream",
+    "slug": "trucasts",
     "scheme": "trucasts",
     "android": {
       "package": "com.omagaowi12.trucasts",
@@ -19,15 +21,25 @@
               "pathPrefix": "/signup"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
+      ],
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "ios": {
       "bundleIdentifier": "com.omagaowi12.trucasts",
-      "associatedDomains": ["applinks:joc-line-frontend.vercel.app"],
+      "associatedDomains": [
+        "applinks:joc-line-frontend.vercel.app"
+      ],
       "infoPlist": {
-        "UIBackgroundModes": ["audio"],
+        "UIBackgroundModes": [
+          "audio"
+        ],
         "NSAppleMusicUsageDescription": "This app uses audio playback for podcasts."
       }
     },
@@ -49,7 +61,20 @@
         {
           "microphonePermission": false
         }
-      ]
-    ]
+      ],
+      "expo-libvlc-player",
+      "expo-screen-orientation",
+      [
+        "expo-media-library",
+        {
+          "granularPermissions": [
+            "video"
+          ],
+          "savePhotosPermission": "Allow Truestream to save downloaded videos to your Movies folder."
+        }
+      ],
+      "@kesha-antonov/react-native-background-downloader"
+    ],
+    "orientation": "portrait"
   }
 }
