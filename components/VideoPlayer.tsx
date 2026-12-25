@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  Linking,
   Modal,
   Pressable,
   StatusBar,
@@ -38,11 +40,11 @@ const VideoPlayer = ({ visible, streamUrl, title, onClose }: VideoPlayerProps) =
   const [isSeeking, setIsSeeking] = useState(false);
   const hideControlsTimeout = useRef<NodeJS.Timeout | null>(null);
 
-  const isLoaded = status?.isLoaded ?? false;
-  const isPlaying = isLoaded && status.isPlaying;
-  const isBuffering = isLoaded && status.isBuffering;
-  const position = isLoaded ? status.positionMillis : 0;
-  const duration = isLoaded ? status.durationMillis ?? 0 : 0;
+  const loaded = status?.isLoaded ? status : null;
+  const isPlaying = loaded?.isPlaying ?? false;
+  const isBuffering = loaded?.isBuffering ?? false;
+  const position = loaded?.positionMillis ?? 0;
+  const duration = loaded?.durationMillis ?? 0;
 
   useEffect(() => {
     if (visible && streamUrl) {
@@ -88,6 +90,22 @@ const VideoPlayer = ({ visible, streamUrl, title, onClose }: VideoPlayerProps) =
   const handleClose = () => {
     videoRef.current?.pauseAsync();
     onClose();
+  };
+
+  const openInVlc = async () => {
+    if (!streamUrl) return;
+    await videoRef.current?.pauseAsync();
+    try {
+      await Linking.openURL(`vlc://${streamUrl}`);
+    } catch {
+      Alert.alert("VLC not found", "Install VLC to play this stream there.", [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Get VLC",
+          onPress: () => Linking.openURL("market://details?id=org.videolan.vlc"),
+        },
+      ]);
+    }
   };
 
   const seekBackward = async () => {
@@ -155,6 +173,19 @@ const VideoPlayer = ({ visible, streamUrl, title, onClose }: VideoPlayerProps) =
                   {title}
                 </Text>
               )}
+              <TouchableOpacity
+                onPress={openInVlc}
+                hitSlop={12}
+                className="flex-row items-center bg-white/15 rounded-md px-3 py-2 ml-auto"
+              >
+                <Ionicons name="open-outline" size={16} color="#fff" />
+                <Text
+                  className="text-white text-xs ml-2"
+                  style={{ fontFamily: "Poppins_700Bold" }}
+                >
+                  Open in VLC
+                </Text>
+              </TouchableOpacity>
             </View>
 
             {/* Center controls */}

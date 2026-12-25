@@ -29,19 +29,6 @@ function sizeInGB(size: string): number | null {
   return m[2].toUpperCase() === "GB" ? n : n / 1024;
 }
 
-// Phones often can't decode HEVC/10-bit and expo-av handles MKV poorly, so x264/MP4 sources go first
-function playabilityScore(option: TorrentOption): number {
-  const text = `${option.title} ${option.quality} ${option.source}`.toLowerCase();
-  let score = 0;
-  if (/x265|hevc|h\.?265|10.?bit|\bav1\b/.test(text)) score -= 100;
-  if (/\bmkv\b/.test(text)) score -= 20;
-  if (/remux|2160p|\b4k\b/.test(text)) score -= 30;
-  if (/yts|yify/.test(text)) score += 30;
-  if (/x264|h\.?264|avc/.test(text)) score += 20;
-  if (/\bmp4\b/.test(text)) score += 10;
-  return score;
-}
-
 function rankOptions(options: TorrentOption[]): TorrentOption[] {
   return options
     .filter((o) => o.seeders >= MIN_SEEDERS)
@@ -49,7 +36,14 @@ function rankOptions(options: TorrentOption[]): TorrentOption[] {
       const gb = sizeInGB(o.size);
       return gb === null || gb <= MAX_SIZE_GB;
     })
-    .sort((a, b) => playabilityScore(b) - playabilityScore(a) || b.seeders - a.seeders);
+    .sort((a, b) => b.seeders - a.seeders);
+}
+
+// Phones often can't decode these video codecs or surround audio formats
+const RISKY_FORMAT = /x265|hevc|h\.?265|10.?bit|\bav1\b|\bddp?\s?5\.1|e?ac-?3|\bdts|atmos|\.mkv\b/i;
+
+function mayNotPlay(option: TorrentOption): boolean {
+  return RISKY_FORMAT.test(`${option.title} ${option.quality}`);
 }
 
 function mapTorrentToOption(torrent: TorrentResult, index: number): TorrentOption {
@@ -119,6 +113,17 @@ const QualityOption = ({
               {option.seeders}
             </Text>
           </View>
+          {mayNotPlay(option) && (
+            <View className="flex-row items-center ml-3">
+              <Ionicons name="warning-outline" size={12} color="#888" />
+              <Text
+                className="text-[#888] text-xs ml-1"
+                style={{ fontFamily: "Poppins_400Regular" }}
+              >
+                May not play
+              </Text>
+            </View>
+          )}
         </View>
       </View>
       <View className="bg-[#E53935] rounded-full w-9 h-9 items-center justify-center">
