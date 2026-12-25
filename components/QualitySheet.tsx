@@ -14,51 +14,11 @@ import {
   TorrentOption,
   QualitySheetParams,
 } from "~/lib/qualitySheet";
-import { addTorrent, fetchMovieTorrents, fetchTVTorrents, TorrentResult } from "~/lib/api";
+import { addTorrent } from "~/lib/api";
 import { startStreamFromQuality } from "./StreamManager";
-import { torrentCacheKey, useTorrentCache } from "~/lib/torrentCache";
+import { loadSources, mayNotPlay, rankSources } from "~/lib/sources";
 
 const { height } = Dimensions.get("window");
-
-const MIN_SEEDERS = 5;
-const MAX_SIZE_GB = 10;
-
-function sizeInGB(size: string): number | null {
-  const m = size.match(/([\d.]+)\s*(GB|MB)/i);
-  if (!m) return null;
-  const n = parseFloat(m[1]);
-  return m[2].toUpperCase() === "GB" ? n : n / 1024;
-}
-
-function rankOptions(options: TorrentOption[]): TorrentOption[] {
-  return options
-    .filter((o) => o.seeders >= MIN_SEEDERS)
-    .filter((o) => {
-      const gb = sizeInGB(o.size);
-      return gb === null || gb <= MAX_SIZE_GB;
-    })
-    .sort((a, b) => b.seeders - a.seeders);
-}
-
-// Phones often can't decode these video codecs or surround audio formats
-const RISKY_FORMAT = /x265|hevc|h\.?265|10.?bit|\bav1\b|\bddp?\s?5\.1|e?ac-?3|\bdts|atmos|\.mkv\b/i;
-
-function mayNotPlay(option: TorrentOption): boolean {
-  return RISKY_FORMAT.test(`${option.title} ${option.quality}`);
-}
-
-function mapTorrentToOption(torrent: TorrentResult, index: number): TorrentOption {
-  const hash = torrent.magnet.match(/btih:([a-fA-F0-9]{40})/i)?.[1] || `${index}`;
-  return {
-    id: hash,
-    title: torrent.title,
-    quality: torrent.quality,
-    source: torrent.source,
-    size: torrent.size,
-    seeders: torrent.seeds,
-    magnet: torrent.magnet,
-  };
-}
 
 const QualityOption = ({
   option,
@@ -158,23 +118,7 @@ const QualitySheet = () => {
     setTorrents([]);
 
     try {
-      const cache = useTorrentCache.getState();
-      const key = torrentCacheKey(p.tmdbId, p.season, p.episode);
-      let results: TorrentResult[] = cache.get(key) ?? [];
-
-      if (results.length === 0) {
-        if (p.type === "movie") {
-          const response = await fetchMovieTorrents(p.tmdbId);
-          results = response.torrents;
-        } else if (p.type === "episode" && p.season && p.episode) {
-          const response = await fetchTVTorrents(p.tmdbId, p.season, p.episode);
-          results = response.torrents;
-        }
-        if (results.length > 0) cache.set(key, results);
-      }
-
-      const options = results.map(mapTorrentToOption);
-      const ranked = rankOptions(options);
+      const ranked = rankSources(await loadSources(p));
       setTorrents(ranked);
 
       // Warm up metadata for the best source that should play, so tapping it starts faster

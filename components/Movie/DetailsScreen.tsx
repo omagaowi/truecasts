@@ -22,6 +22,7 @@ import {
 } from "~/lib/api";
 import ErrorState from "~/components/ErrorState";
 import { openQualitySheet } from "~/lib/qualitySheet";
+import { prefetchBestSource } from "~/lib/sources";
 
 const { width } = Dimensions.get("window");
 const POSTER_WIDTH = Math.min(width * 0.55, 220);
@@ -214,6 +215,8 @@ const MovieDetails = () => {
 
   useEffect(() => {
     load();
+    // Search sources and fetch the best one's metadata in the background, so Play starts faster
+    prefetchBestSource({ type: "movie", tmdbId: Number(id) }).catch(() => {});
   }, [id]);
 
   if (loading) return <DetailsSkeleton />;
