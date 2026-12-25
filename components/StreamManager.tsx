@@ -2,24 +2,24 @@ import { useState, useCallback } from "react";
 import { useStream, EpisodeTarget } from "~/lib/useStream";
 import { TorrentOption } from "~/lib/qualitySheet";
 import StreamLoader from "./StreamLoader";
-import VideoPlayer from "./VideoPlayer";
+import VideoPlayer, { PlaybackMedia } from "./VideoPlayer";
 
 interface StreamManagerProps {
   onStreamStart?: () => void;
   onStreamEnd?: () => void;
 }
 
-let streamManagerCallback:
-  | ((option: TorrentOption, title: string, target?: EpisodeTarget) => void)
-  | null = null;
-
-export const startStreamFromQuality = (
+type StartStream = (
   option: TorrentOption,
   title: string,
-  target?: EpisodeTarget
-) => {
-  console.log("[StreamManager] startStreamFromQuality called:", title, "callback exists:", !!streamManagerCallback);
-  streamManagerCallback?.(option, title, target);
+  target?: EpisodeTarget,
+  media?: PlaybackMedia
+) => void;
+
+let streamManagerCallback: StartStream | null = null;
+
+export const startStreamFromQuality: StartStream = (option, title, target, media) => {
+  streamManagerCallback?.(option, title, target, media);
 };
 
 const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
@@ -27,15 +27,17 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   const [title, setTitle] = useState<string>("");
   const [currentMagnet, setCurrentMagnet] = useState<string | null>(null);
   const [currentTarget, setCurrentTarget] = useState<EpisodeTarget | undefined>();
+  const [media, setMedia] = useState<PlaybackMedia | undefined>();
   const [showLoader, setShowLoader] = useState(false);
   const [showPlayer, setShowPlayer] = useState(false);
 
   const handleStartStream = useCallback(
-    async (option: TorrentOption, movieTitle: string, target?: EpisodeTarget) => {
+    async (option: TorrentOption, movieTitle: string, target?: EpisodeTarget, nextMedia?: PlaybackMedia) => {
       console.log("[StreamManager] handleStartStream:", movieTitle);
       setTitle(movieTitle);
       setCurrentMagnet(option.magnet);
       setCurrentTarget(target);
+      setMedia(nextMedia);
       setShowLoader(true);
       setShowPlayer(false);
       onStreamStart?.();
@@ -70,10 +72,11 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       handleStartStream(
         { magnet: currentMagnet } as TorrentOption,
         title,
-        currentTarget
+        currentTarget,
+        media
       );
     }
-  }, [currentMagnet, currentTarget, title, stream, handleStartStream]);
+  }, [currentMagnet, currentTarget, media, title, stream, handleStartStream]);
 
   return (
     <>
@@ -89,6 +92,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
         visible={showPlayer}
         streamUrl={stream.streamUrl}
         title={title}
+        media={media}
         onClose={handleClose}
       />
     </>

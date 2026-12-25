@@ -153,7 +153,13 @@ const QualitySheet = () => {
         params.type === "episode" && params.season && params.episode
           ? { season: params.season, episode: params.episode }
           : undefined;
-      startStreamFromQuality(option, displayTitle, target);
+      startStreamFromQuality(option, displayTitle, target, {
+        tmdb_id: params.tmdbId,
+        title: params.title,
+        poster: params.poster,
+        season: params.season ?? null,
+        episode: params.episode ?? null,
+      });
     }
   };
 

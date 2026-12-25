@@ -15,6 +15,7 @@ export interface QualitySheetParams {
   title: string;
   type: "movie" | "episode";
   tmdbId: number;
+  poster: string | null;
   season?: number;
   episode?: number;
 }

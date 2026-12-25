@@ -273,6 +273,7 @@ const MovieDetails = () => {
                 title: movie.title,
                 type: "movie",
                 tmdbId: movie.id,
+                poster: movie.poster,
               })
             }
           >

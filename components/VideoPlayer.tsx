@@ -14,13 +14,21 @@ import { Ionicons } from "@expo/vector-icons";
 import { Video, ResizeMode, AVPlaybackStatus } from "expo-av";
 import Slider from "@react-native-community/slider";
 import * as ScreenOrientation from "expo-screen-orientation";
+import { HistoryInput, useLibraryStore } from "~/lib/libraryStore";
+
+export type PlaybackMedia = Omit<HistoryInput, "watch_timestamp" | "duration">;
 
 interface VideoPlayerProps {
   visible: boolean;
   streamUrl: string | null;
   title?: string;
+  media?: PlaybackMedia;
   onClose: () => void;
 }
+
+const SAVE_INTERVAL_MS = 10000;
+// Seconds of playback before an item counts as watched enough to save
+const MIN_SAVE_POSITION_MS = 5000;
 
 function formatTime(millis: number): string {
   const totalSeconds = Math.floor(millis / 1000);
@@ -34,7 +42,7 @@ function formatTime(millis: number): string {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-const VideoPlayer = ({ visible, streamUrl, title, onClose }: VideoPlayerProps) => {
+const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerProps) => {
   const videoRef = useRef<Video>(null);
   const [status, setStatus] = useState<AVPlaybackStatus | null>(null);
   const [showControls, setShowControls] = useState(true);
@@ -46,6 +54,17 @@ const VideoPlayer = ({ visible, streamUrl, title, onClose }: VideoPlayerProps) =
   const isBuffering = loaded?.isBuffering ?? false;
   const position = loaded?.positionMillis ?? 0;
   const duration = loaded?.durationMillis ?? 0;
+  const lastSavedAt = useRef(0);
+
+  const saveProgress = () => {
+    if (!media || position < MIN_SAVE_POSITION_MS || duration <= 0) return;
+    lastSavedAt.current = Date.now();
+    useLibraryStore.getState().saveProgress({ ...media, watch_timestamp: position, duration });
+  };
+
+  useEffect(() => {
+    if (isPlaying && Date.now() - lastSavedAt.current >= SAVE_INTERVAL_MS) saveProgress();
+  }, [position, isPlaying]);
 
   useEffect(() => {
     if (!visible) return;
@@ -97,6 +116,7 @@ const VideoPlayer = ({ visible, streamUrl, title, onClose }: VideoPlayerProps) =
   };
 
   const handleClose = async () => {
+    saveProgress();
     videoRef.current?.pauseAsync();
     await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
     onClose();

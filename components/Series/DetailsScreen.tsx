@@ -152,6 +152,7 @@ const SeriesDetails = () => {
                     title: series.title,
                     type: "episode",
                     tmdbId: series.id,
+                    poster: series.poster,
                     season: season.season_number,
                     episode: firstEp.episode_number,
                   });
@@ -209,6 +210,7 @@ const SeriesDetails = () => {
                 title: series.title,
                 type: "episode",
                 tmdbId: series.id,
+                poster: series.poster,
                 season: season.season_number,
                 episode: ep.episode_number,
               })
