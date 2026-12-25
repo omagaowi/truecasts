@@ -24,7 +24,7 @@ const initialState: StreamState = {
   fileSize: null,
 };
 
-const PREBUFFER_BYTES = 15 * 1024 * 1024;
+const PREBUFFER_BYTES = 5 * 1024 * 1024;
 const PREBUFFER_TIMEOUT_MS = 120 * 1000;
 const POLL_INTERVAL_MS = 1500;
 

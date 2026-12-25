@@ -14,7 +14,7 @@ import {
   TorrentOption,
   QualitySheetParams,
 } from "~/lib/qualitySheet";
-import { fetchMovieTorrents, fetchTVTorrents, TorrentResult } from "~/lib/api";
+import { addTorrent, fetchMovieTorrents, fetchTVTorrents, TorrentResult } from "~/lib/api";
 import { startStreamFromQuality } from "./StreamManager";
 
 const { height } = Dimensions.get("window");
@@ -168,7 +168,12 @@ const QualitySheet = () => {
       }
 
       const options = results.map(mapTorrentToOption);
-      setTorrents(rankOptions(options));
+      const ranked = rankOptions(options);
+      setTorrents(ranked);
+
+      // Warm up metadata for the best source that should play, so tapping it starts faster
+      const likelyPick = ranked.find((o) => !mayNotPlay(o));
+      if (likelyPick) addTorrent(likelyPick.magnet).catch(() => {});
     } catch (err) {
       console.error("[QualitySheet] Error fetching torrents:", err);
       setError(err instanceof Error ? err.message : "Failed to find sources");
