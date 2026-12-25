@@ -160,6 +160,7 @@ const QualitySheet = () => {
         season: params.season ?? null,
         episode: params.episode ?? null,
         resumeFrom: params.resumeFrom,
+        resumeFraction: params.resumeFraction,
       });
     }
   };

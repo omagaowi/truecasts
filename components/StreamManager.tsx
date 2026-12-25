@@ -43,7 +43,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       onStreamStart?.();
 
       try {
-        const url = await stream.startStream(option.magnet, target);
+        const url = await stream.startStream(option.magnet, target, nextMedia?.resumeFraction);
         console.log("[StreamManager] Stream ready, showing player. URL:", url);
         setShowLoader(false);
         setShowPlayer(true);

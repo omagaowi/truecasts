@@ -1,5 +1,12 @@
 import { useState, useCallback, useRef } from "react";
-import { addTorrent, selectFile, getStreamUrl, getTorrentStatus, VideoFile } from "./api";
+import {
+  addTorrent,
+  selectFile,
+  getRangeProgress,
+  getStreamUrl,
+  getTorrentStatus,
+  VideoFile,
+} from "./api";
 
 export interface EpisodeTarget {
   season: number;
@@ -56,7 +63,8 @@ export function useStream() {
 
   const setMessage = (message: string) => setState((s) => ({ ...s, message }));
 
-  const startStream = useCallback(async (magnet: string, target?: EpisodeTarget) => {
+  const startStream = useCallback(
+    async (magnet: string, target?: EpisodeTarget, resumeFraction = 0) => {
     cancelled.current = false;
     setState({ ...initialState, status: "loading", message: "Fetching torrent metadata..." });
 
@@ -81,15 +89,18 @@ export function useStream() {
         fileSize: file.sizeFormatted,
       }));
 
-      await selectFile(torrent.infoHash, file.index);
+      // When resuming, buffer around the resume point instead of the start of the file
+      const offset = Math.floor(Math.min(Math.max(resumeFraction, 0), 0.99) * file.size);
+      await selectFile(torrent.infoHash, file.index, offset);
 
-      const needed = Math.min(PREBUFFER_BYTES, file.size);
       const started = Date.now();
       while (true) {
         if (cancelled.current) throw new Error("Cancelled");
-        const status = await getTorrentStatus(torrent.infoHash);
-        const downloaded = status.files[file.index]?.downloaded ?? 0;
-        if (downloaded >= needed) break;
+        const [status, range] = await Promise.all([
+          getTorrentStatus(torrent.infoHash),
+          getRangeProgress(torrent.infoHash, file.index, offset, PREBUFFER_BYTES),
+        ]);
+        if (range.readyPieces >= range.totalPieces) break;
 
         if (Date.now() - started > PREBUFFER_TIMEOUT_MS) {
           throw new Error(
@@ -99,7 +110,7 @@ export function useStream() {
           );
         }
 
-        const pct = Math.floor((downloaded / needed) * 100);
+        const pct = Math.floor((range.readyPieces / range.totalPieces) * 100);
         setMessage(
           `Buffering ${pct}% • ${status.peers} peer${status.peers === 1 ? "" : "s"} • ${status.downloadSpeed} KB/s`
         );

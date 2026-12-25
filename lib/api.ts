@@ -280,10 +280,11 @@ export function getTorrentStatus(infoHash: string) {
 
 export async function selectFile(
   infoHash: string,
-  fileIndex: number
+  fileIndex: number,
+  offset = 0
 ): Promise<SelectFileResponse> {
   const response = await fetch(
-    `${API_BASE_URL}/streaming/stream/${infoHash}/select/${fileIndex}`,
+    `${API_BASE_URL}/streaming/stream/${infoHash}/select/${fileIndex}?offset=${offset}`,
     { method: "POST" }
   );
 
@@ -293,6 +294,22 @@ export async function selectFile(
   }
 
   return response.json();
+}
+
+export interface RangeProgress {
+  readyPieces: number;
+  totalPieces: number;
+}
+
+export function getRangeProgress(
+  infoHash: string,
+  fileIndex: number,
+  offset: number,
+  length: number
+) {
+  return getJson<RangeProgress>(
+    `${API_BASE_URL}/streaming/stream/${infoHash}/range/${fileIndex}?offset=${offset}&length=${length}`
+  );
 }
 
 export function getStreamUrl(infoHash: string, fileIndex: number): string {

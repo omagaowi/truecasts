@@ -13,5 +13,7 @@ export function playFromHistory(item: HistoryItem, fromStart = false) {
     season: item.season ?? undefined,
     episode: item.episode ?? undefined,
     resumeFrom: fromStart ? 0 : item.watch_timestamp,
+    resumeFraction:
+      fromStart || item.duration <= 0 ? 0 : item.watch_timestamp / item.duration,
   });
 }
