@@ -72,7 +72,8 @@
           "savePhotosPermission": "Allow Truestream to save downloaded videos to your Movies folder."
         }
       ],
-      "@kesha-antonov/react-native-background-downloader"
+      "@kesha-antonov/react-native-background-downloader",
+      "expo-video"
     ],
     "orientation": "portrait"
   }
