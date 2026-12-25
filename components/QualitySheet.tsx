@@ -16,6 +16,7 @@ import {
 } from "~/lib/qualitySheet";
 import { addTorrent, fetchMovieTorrents, fetchTVTorrents, TorrentResult } from "~/lib/api";
 import { startStreamFromQuality } from "./StreamManager";
+import { torrentCacheKey, useTorrentCache } from "~/lib/torrentCache";
 
 const { height } = Dimensions.get("window");
 
@@ -157,14 +158,19 @@ const QualitySheet = () => {
     setTorrents([]);
 
     try {
-      let results: TorrentResult[] = [];
+      const cache = useTorrentCache.getState();
+      const key = torrentCacheKey(p.tmdbId, p.season, p.episode);
+      let results: TorrentResult[] = cache.get(key) ?? [];
 
-      if (p.type === "movie") {
-        const response = await fetchMovieTorrents(p.tmdbId);
-        results = response.torrents;
-      } else if (p.type === "episode" && p.season && p.episode) {
-        const response = await fetchTVTorrents(p.tmdbId, p.season, p.episode);
-        results = response.torrents;
+      if (results.length === 0) {
+        if (p.type === "movie") {
+          const response = await fetchMovieTorrents(p.tmdbId);
+          results = response.torrents;
+        } else if (p.type === "episode" && p.season && p.episode) {
+          const response = await fetchTVTorrents(p.tmdbId, p.season, p.episode);
+          results = response.torrents;
+        }
+        if (results.length > 0) cache.set(key, results);
       }
 
       const options = results.map(mapTorrentToOption);
