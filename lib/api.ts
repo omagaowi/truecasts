@@ -1,34 +1,4 @@
-import Constants from "expo-constants";
-import { Platform } from "react-native";
-
-function getApiBaseUrl(): string {
-  if (!__DEV__) {
-    // Production - use your deployed Render URL
-    return "https://truestream-api.onrender.com/api/v1";
-  }
-
-  // Always use Render API (comment out to use local dev server)
-  return "https://truestream-api.onrender.com/api/v1";
-
-  // Development - detect environment
-  const debuggerHost = Constants.expoConfig?.hostUri;
-
-  if (debuggerHost) {
-    // Expo Go on physical device - use the dev machine's IP
-    const host = debuggerHost.split(":")[0];
-    return `http://${host}:4000/api/v1`;
-  }
-
-  // Fallback for simulators/emulators
-  if (Platform.OS === "android") {
-    return "http://10.0.2.2:4000/api/v1";
-  }
-
-  // iOS simulator or web
-  return "http://localhost:4000/api/v1";
-}
-
-const API_BASE_URL = getApiBaseUrl();
+const API_BASE_URL = "https://truestream-api.onrender.com/api/v1";
 console.log("[API] Base URL:", API_BASE_URL);
 
 export interface PopularItem {
@@ -272,6 +242,7 @@ export interface TorrentStatus {
     path: string;
     size: number;
     sizeFormatted: string;
+    downloaded: number;
   }>;
   progress: number;
   downloadSpeed: number;

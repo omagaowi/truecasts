@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { useStream } from "~/lib/useStream";
+import { useStream, EpisodeTarget } from "~/lib/useStream";
 import { TorrentOption } from "~/lib/qualitySheet";
 import StreamLoader from "./StreamLoader";
 import VideoPlayer from "./VideoPlayer";
@@ -9,31 +9,39 @@ interface StreamManagerProps {
   onStreamEnd?: () => void;
 }
 
-let streamManagerCallback: ((option: TorrentOption, title: string) => void) | null = null;
+let streamManagerCallback:
+  | ((option: TorrentOption, title: string, target?: EpisodeTarget) => void)
+  | null = null;
 
-export const startStreamFromQuality = (option: TorrentOption, title: string) => {
+export const startStreamFromQuality = (
+  option: TorrentOption,
+  title: string,
+  target?: EpisodeTarget
+) => {
   console.log("[StreamManager] startStreamFromQuality called:", title, "callback exists:", !!streamManagerCallback);
-  streamManagerCallback?.(option, title);
+  streamManagerCallback?.(option, title, target);
 };
 
 const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   const stream = useStream();
   const [title, setTitle] = useState<string>("");
   const [currentMagnet, setCurrentMagnet] = useState<string | null>(null);
+  const [currentTarget, setCurrentTarget] = useState<EpisodeTarget | undefined>();
   const [showLoader, setShowLoader] = useState(false);
   const [showPlayer, setShowPlayer] = useState(false);
 
   const handleStartStream = useCallback(
-    async (option: TorrentOption, movieTitle: string) => {
+    async (option: TorrentOption, movieTitle: string, target?: EpisodeTarget) => {
       console.log("[StreamManager] handleStartStream:", movieTitle);
       setTitle(movieTitle);
       setCurrentMagnet(option.magnet);
+      setCurrentTarget(target);
       setShowLoader(true);
       setShowPlayer(false);
       onStreamStart?.();
 
       try {
-        const url = await stream.startStream(option.magnet);
+        const url = await stream.startStream(option.magnet, target);
         console.log("[StreamManager] Stream ready, showing player. URL:", url);
         setShowLoader(false);
         setShowPlayer(true);
@@ -61,10 +69,11 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       stream.reset();
       handleStartStream(
         { magnet: currentMagnet } as TorrentOption,
-        title
+        title,
+        currentTarget
       );
     }
-  }, [currentMagnet, title, stream, handleStartStream]);
+  }, [currentMagnet, currentTarget, title, stream, handleStartStream]);
 
   return (
     <>

@@ -1,5 +1,10 @@
-import { useState, useCallback } from "react";
-import { addTorrent, selectFile, getStreamUrl, VideoFile } from "./api";
+import { useState, useCallback, useRef } from "react";
+import { addTorrent, selectFile, getStreamUrl, getTorrentStatus, VideoFile } from "./api";
+
+export interface EpisodeTarget {
+  season: number;
+  episode: number;
+}
 
 export interface StreamState {
   status: "idle" | "loading" | "ready" | "error";
@@ -19,82 +24,107 @@ const initialState: StreamState = {
   fileSize: null,
 };
 
+const PREBUFFER_BYTES = 15 * 1024 * 1024;
+const PREBUFFER_TIMEOUT_MS = 120 * 1000;
+const POLL_INTERVAL_MS = 1500;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function matchesEpisode(name: string, { season, episode }: EpisodeTarget): boolean {
+  const s = String(season).padStart(2, "0");
+  const e = String(episode).padStart(2, "0");
+  const patterns = [
+    new RegExp(`s0?${season}[ ._-]?e0?${episode}(?!\\d)`, "i"),
+    new RegExp(`(?<!\\d)${season}x${e}(?!\\d)`, "i"),
+    new RegExp(`(?<!\\d)${s}${e}(?!\\d)`),
+  ];
+  return patterns.some((p) => p.test(name));
+}
+
+function pickFile(files: VideoFile[], target?: EpisodeTarget): VideoFile | null {
+  const candidates = target ? files.filter((f) => matchesEpisode(f.name, target)) : [];
+  const pool = candidates.length > 0 ? candidates : files;
+  return pool.reduce<VideoFile | null>(
+    (largest, file) => (!largest || file.size > largest.size ? file : largest),
+    null
+  );
+}
+
 export function useStream() {
   const [state, setState] = useState<StreamState>(initialState);
+  const cancelled = useRef(false);
 
-  const startStream = useCallback(async (magnet: string) => {
-    console.log("[useStream] Starting stream with magnet:", magnet.substring(0, 60) + "...");
-    setState({
-      ...initialState,
-      status: "loading",
-      message: "Connecting to peers...",
-    });
+  const setMessage = (message: string) => setState((s) => ({ ...s, message }));
+
+  const startStream = useCallback(async (magnet: string, target?: EpisodeTarget) => {
+    cancelled.current = false;
+    setState({ ...initialState, status: "loading", message: "Fetching torrent metadata..." });
 
     try {
-      // Step 1: Add torrent and get file list
-      console.log("[useStream] Step 1: Adding torrent...");
-      setState((s) => ({ ...s, message: "Fetching torrent metadata..." }));
       const torrent = await addTorrent(magnet);
-      console.log("[useStream] Torrent added:", torrent.name, "Video files:", torrent.videoFiles.length);
-
       if (torrent.videoFiles.length === 0) {
         throw new Error("No video files found in torrent");
+      }
+
+      const file = pickFile(torrent.videoFiles, target);
+      if (!file) throw new Error("Could not determine video file");
+      if (target && !matchesEpisode(file.name, target) && torrent.videoFiles.length > 1) {
+        throw new Error(
+          `This source doesn't contain S${target.season}E${target.episode}. Try another source.`
+        );
       }
 
       setState((s) => ({
         ...s,
         infoHash: torrent.infoHash,
-        message: `Found ${torrent.videoFiles.length} video file(s)...`,
+        fileName: file.name,
+        fileSize: file.sizeFormatted,
       }));
 
-      // Step 2: Auto-select the largest video file (usually the main video)
-      const largestFile = torrent.videoFiles.reduce<VideoFile | null>(
-        (largest, file) =>
-          !largest || file.size > largest.size ? file : largest,
-        null
-      );
+      await selectFile(torrent.infoHash, file.index);
 
-      if (!largestFile) {
-        throw new Error("Could not determine video file");
+      const needed = Math.min(PREBUFFER_BYTES, file.size);
+      const started = Date.now();
+      while (true) {
+        if (cancelled.current) throw new Error("Cancelled");
+        const status = await getTorrentStatus(torrent.infoHash);
+        const downloaded = status.files[file.index]?.downloaded ?? 0;
+        if (downloaded >= needed) break;
+
+        if (Date.now() - started > PREBUFFER_TIMEOUT_MS) {
+          throw new Error(
+            status.peers === 0
+              ? "No peers found for this source. Try another one."
+              : "This source is too slow. Try another one."
+          );
+        }
+
+        const pct = Math.floor((downloaded / needed) * 100);
+        setMessage(
+          `Buffering ${pct}% • ${status.peers} peer${status.peers === 1 ? "" : "s"} • ${status.downloadSpeed} KB/s`
+        );
+        await sleep(POLL_INTERVAL_MS);
       }
 
-      setState((s) => ({
-        ...s,
-        fileName: largestFile.name,
-        fileSize: largestFile.sizeFormatted,
-        message: `Selecting: ${largestFile.name}`,
-      }));
-
-      // Step 3: Select the file to start downloading
-      await selectFile(torrent.infoHash, largestFile.index);
-
-      // Step 4: Get stream URL
-      const streamUrl = getStreamUrl(torrent.infoHash, largestFile.index);
-      console.log("[useStream] Step 4: Stream URL ready:", streamUrl);
-
+      const streamUrl = getStreamUrl(torrent.infoHash, file.index);
       setState({
         status: "ready",
         message: "Stream ready",
         streamUrl,
         infoHash: torrent.infoHash,
-        fileName: largestFile.name,
-        fileSize: largestFile.sizeFormatted,
+        fileName: file.name,
+        fileSize: file.sizeFormatted,
       });
-
       return streamUrl;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to start stream";
-      console.error("[useStream] Error:", message, err);
-      setState({
-        ...initialState,
-        status: "error",
-        message,
-      });
+      setState({ ...initialState, status: "error", message });
       throw err;
     }
   }, []);
 
   const reset = useCallback(() => {
+    cancelled.current = true;
     setState(initialState);
   }, []);
 

@@ -19,6 +19,39 @@ import { startStreamFromQuality } from "./StreamManager";
 
 const { height } = Dimensions.get("window");
 
+const MIN_SEEDERS = 5;
+const MAX_SIZE_GB = 10;
+
+function sizeInGB(size: string): number | null {
+  const m = size.match(/([\d.]+)\s*(GB|MB)/i);
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  return m[2].toUpperCase() === "GB" ? n : n / 1024;
+}
+
+// Phones often can't decode HEVC/10-bit and expo-av handles MKV poorly, so x264/MP4 sources go first
+function playabilityScore(option: TorrentOption): number {
+  const text = `${option.title} ${option.quality} ${option.source}`.toLowerCase();
+  let score = 0;
+  if (/x265|hevc|h\.?265|10.?bit|\bav1\b/.test(text)) score -= 100;
+  if (/\bmkv\b/.test(text)) score -= 20;
+  if (/remux|2160p|\b4k\b/.test(text)) score -= 30;
+  if (/yts|yify/.test(text)) score += 30;
+  if (/x264|h\.?264|avc/.test(text)) score += 20;
+  if (/\bmp4\b/.test(text)) score += 10;
+  return score;
+}
+
+function rankOptions(options: TorrentOption[]): TorrentOption[] {
+  return options
+    .filter((o) => o.seeders >= MIN_SEEDERS)
+    .filter((o) => {
+      const gb = sizeInGB(o.size);
+      return gb === null || gb <= MAX_SIZE_GB;
+    })
+    .sort((a, b) => playabilityScore(b) - playabilityScore(a) || b.seeders - a.seeders);
+}
+
 function mapTorrentToOption(torrent: TorrentResult, index: number): TorrentOption {
   const hash = torrent.magnet.match(/btih:([a-fA-F0-9]{40})/i)?.[1] || `${index}`;
   return {
@@ -130,7 +163,7 @@ const QualitySheet = () => {
       }
 
       const options = results.map(mapTorrentToOption);
-      setTorrents(options.sort((a, b) => b.seeders - a.seeders));
+      setTorrents(rankOptions(options));
     } catch (err) {
       console.error("[QualitySheet] Error fetching torrents:", err);
       setError(err instanceof Error ? err.message : "Failed to find sources");
@@ -156,7 +189,11 @@ const QualitySheet = () => {
         params.type === "episode"
           ? `${params.title} S${params.season}E${params.episode}`
           : params.title;
-      startStreamFromQuality(option, displayTitle);
+      const target =
+        params.type === "episode" && params.season && params.episode
+          ? { season: params.season, episode: params.episode }
+          : undefined;
+      startStreamFromQuality(option, displayTitle, target);
     }
   };
 
