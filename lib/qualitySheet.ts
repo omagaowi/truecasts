@@ -18,6 +18,7 @@ export interface QualitySheetParams {
   poster: string | null;
   season?: number;
   episode?: number;
+  resumeFrom?: number;
 }
 
 export const qualitySheetRef = createRef<BottomSheetModal>();

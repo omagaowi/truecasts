@@ -159,6 +159,7 @@ const QualitySheet = () => {
         poster: params.poster,
         season: params.season ?? null,
         episode: params.episode ?? null,
+        resumeFrom: params.resumeFrom,
       });
     }
   };

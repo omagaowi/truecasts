@@ -114,6 +114,12 @@ export default function RootLayout() {
               header: () => <DetailsBar showDownload />,
             }}
           />
+          <Stack.Screen
+            name="history"
+            options={{
+              header: () => <DetailsBar />,
+            }}
+          />
         </Stack>
         <PortalHost />
         <QualitySheet />
