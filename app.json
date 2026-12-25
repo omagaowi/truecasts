@@ -62,7 +62,6 @@
           "microphonePermission": false
         }
       ],
-      "expo-libvlc-player",
       "expo-screen-orientation",
       [
         "expo-media-library",

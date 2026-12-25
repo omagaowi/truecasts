@@ -13,6 +13,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { Video, ResizeMode, AVPlaybackStatus } from "expo-av";
 import Slider from "@react-native-community/slider";
+import * as ScreenOrientation from "expo-screen-orientation";
 
 interface VideoPlayerProps {
   visible: boolean;
@@ -45,6 +46,14 @@ const VideoPlayer = ({ visible, streamUrl, title, onClose }: VideoPlayerProps) =
   const isBuffering = loaded?.isBuffering ?? false;
   const position = loaded?.positionMillis ?? 0;
   const duration = loaded?.durationMillis ?? 0;
+
+  useEffect(() => {
+    if (!visible) return;
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
+    return () => {
+      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    };
+  }, [visible]);
 
   useEffect(() => {
     if (visible && streamUrl) {
@@ -87,8 +96,9 @@ const VideoPlayer = ({ visible, streamUrl, title, onClose }: VideoPlayerProps) =
     setIsSeeking(false);
   };
 
-  const handleClose = () => {
+  const handleClose = async () => {
     videoRef.current?.pauseAsync();
+    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
     onClose();
   };
 
