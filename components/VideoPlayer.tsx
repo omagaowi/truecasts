@@ -14,7 +14,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import Slider from "@react-native-community/slider";
-import * as ScreenOrientation from "expo-screen-orientation";
 import { HistoryInput, useLibraryStore } from "~/lib/libraryStore";
 
 export type PlaybackMedia = Omit<HistoryInput, "watch_timestamp" | "duration" | "episode_title"> & {
@@ -131,14 +130,7 @@ const VideoPlayer = ({
   };
 
   useEffect(() => {
-    if (!visible) {
-      setLocked(false);
-      return;
-    }
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
-    return () => {
-      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
-    };
+    if (!visible) setLocked(false);
   }, [visible]);
 
   useEffect(() => {
@@ -163,7 +155,6 @@ const VideoPlayer = ({
   const handleClose = async () => {
     saveProgress();
     player.pause();
-    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
     onClose();
   };
 

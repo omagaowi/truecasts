@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from "react";
+import * as ScreenOrientation from "expo-screen-orientation";
 import { useStream, EpisodeTarget } from "~/lib/useStream";
 import { TorrentOption } from "~/lib/qualitySheet";
 import { resolutionFloor, resolutionOf } from "~/lib/sources";
@@ -68,6 +69,12 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
 
   streamManagerCallback = handleStartStream;
 
+  // Landscape from the moment the player first opens until the user leaves, so switching
+  // episodes (player -> loader -> player) doesn't flip back to portrait in between
+  useEffect(() => {
+    if (showPlayer) ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
+  }, [showPlayer]);
+
   const isEpisode = media?.season != null && media?.episode != null;
 
   useEffect(() => {
@@ -122,6 +129,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   );
 
   const handleClose = useCallback(() => {
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
     setShowLoader(false);
     setShowPlayer(false);
     setEpisodeError(null);

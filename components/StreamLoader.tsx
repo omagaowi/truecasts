@@ -25,6 +25,7 @@ const StreamLoader = ({
       visible={visible}
       animationType="fade"
       transparent
+      supportedOrientations={["portrait", "landscape"]}
       onRequestClose={onClose}
     >
       <StatusBar barStyle="light-content" />
