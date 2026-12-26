@@ -37,7 +37,7 @@ function safeFileName(item: DownloadItem, fileName: string) {
   return `${label.replace(/[^\w\- ]+/g, "").trim()}${ext}`;
 }
 
-function pickFile(files: VideoFile[], item: DownloadItem): VideoFile | null {
+export function pickFile(files: VideoFile[], item: Pick<DownloadItem, "season" | "episode">): VideoFile | null {
   const target =
     item.season !== null && item.episode !== null
       ? { season: item.season, episode: item.episode }

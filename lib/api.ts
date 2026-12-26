@@ -332,6 +332,17 @@ export function getAudioInfo(infoHash: string, fileIndex: number) {
   return getJson<AudioInfo>(`${API_BASE_URL}/streaming/stream/${infoHash}/audio/${fileIndex}`);
 }
 
+export function getDuration(infoHash: string, fileIndex: number) {
+  return getJson<{ duration: number }>(
+    `${API_BASE_URL}/streaming/stream/${infoHash}/duration/${fileIndex}`
+  );
+}
+
+// Same file with audio converted to AAC on the server; add ?start=<seconds> to seek
+export function getConvertedStreamUrl(infoHash: string, fileIndex: number): string {
+  return `${API_BASE_URL}/streaming/stream/${infoHash}/converted/${fileIndex}`;
+}
+
 export function getStreamUrl(infoHash: string, fileIndex: number): string {
   return `${API_BASE_URL}/streaming/stream/${infoHash}/file/${fileIndex}`;
 }

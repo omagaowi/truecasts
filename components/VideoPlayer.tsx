@@ -15,6 +15,7 @@ import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import Slider from "@react-native-community/slider";
 import { HistoryInput, useLibraryStore } from "~/lib/libraryStore";
+import type { ConvertedSource } from "~/lib/useStream";
 
 export type PlaybackMedia = Omit<HistoryInput, "watch_timestamp" | "duration" | "episode_title"> & {
   resumeFrom?: number;
@@ -29,6 +30,8 @@ interface VideoPlayerProps {
   streamUrl: string | null;
   title?: string;
   media?: PlaybackMedia;
+  // Set when audio is converted on the server: seeking restarts the stream at a new start time
+  converted?: ConvertedSource | null;
   hasPrev?: boolean;
   hasNext?: boolean;
   onPrev?: () => void;
@@ -61,6 +64,7 @@ const VideoPlayer = ({
   streamUrl,
   title,
   media,
+  converted = null,
   hasPrev = false,
   hasNext = false,
   onPrev,
@@ -68,10 +72,21 @@ const VideoPlayer = ({
   onNearEnd,
   onClose,
 }: VideoPlayerProps) => {
-  const source = visible && streamUrl ? { uri: streamUrl } : null;
+  // Where the current converted stream starts; a new converted source begins at the resume point
+  const [convertedSeek, setConvertedSeek] = useState<{ base: string; startMs: number } | null>(null);
+  const convertedStartMs = converted
+    ? convertedSeek?.base === converted.baseUrl
+      ? convertedSeek.startMs
+      : media?.resumeFrom ?? 0
+    : 0;
+
+  const playbackUrl = converted
+    ? `${converted.baseUrl}?start=${Math.floor(convertedStartMs / 1000)}`
+    : streamUrl;
+  const source = visible && playbackUrl ? { uri: playbackUrl } : null;
   const player = useVideoPlayer(source, (p) => {
     p.timeUpdateEventInterval = 0.5;
-    if (media?.resumeFrom) p.currentTime = media.resumeFrom / 1000;
+    if (!converted && media?.resumeFrom) p.currentTime = media.resumeFrom / 1000;
     p.play();
   });
 
@@ -96,13 +111,20 @@ const VideoPlayer = ({
   const resumeAppliedFor = useRef<string | null>(null);
   const nearEndFiredFor = useRef<string | null>(null);
 
-  const position = currentTime * 1000;
-  const duration = (player.duration || 0) * 1000;
+  // Converted streams restart at 0 from their start time and don't know the full length
+  const position = convertedStartMs + currentTime * 1000;
+  const duration = converted ? converted.durationMs : (player.duration || 0) * 1000;
+
+  const seekTo = (ms: number) => {
+    const target = Math.max(0, duration > 0 ? Math.min(ms, duration - 1000) : ms);
+    if (converted) setConvertedSeek({ base: converted.baseUrl, startMs: target });
+    else player.currentTime = target / 1000;
+  };
   const isBuffering = status === "loading";
 
   // Seeking before load can be reset by the player (local files especially), so apply it once ready
   useEffect(() => {
-    if (status !== "readyToPlay" || !streamUrl || !media?.resumeFrom) return;
+    if (converted || status !== "readyToPlay" || !streamUrl || !media?.resumeFrom) return;
     if (resumeAppliedFor.current === streamUrl) return;
     resumeAppliedFor.current = streamUrl;
     if (Math.abs(player.currentTime * 1000 - media.resumeFrom) > 3000) {
@@ -149,7 +171,10 @@ const VideoPlayer = ({
   };
 
   useEffect(() => {
-    if (!visible) setLocked(false);
+    if (!visible) {
+      setLocked(false);
+      setConvertedSeek(null);
+    }
   }, [visible]);
 
   useEffect(() => {
@@ -167,7 +192,7 @@ const VideoPlayer = ({
   };
 
   const handleSeek = (value: number) => {
-    if (duration > 0) player.currentTime = (value * duration) / 1000;
+    if (duration > 0) seekTo(value * duration);
     setIsSeeking(false);
   };
 
@@ -283,7 +308,7 @@ const VideoPlayer = ({
             <View className="flex-1 flex-row justify-center items-center" pointerEvents="box-none">
               {!locked && (
                 <TouchableOpacity
-                  onPress={() => player.seekBy(-SEEK_STEP_S)}
+                  onPress={() => seekTo(position - SEEK_STEP_S * 1000)}
                   className="p-4 mx-6"
                   activeOpacity={0.7}
                 >
@@ -311,7 +336,7 @@ const VideoPlayer = ({
               </View>
               {!locked && (
                 <TouchableOpacity
-                  onPress={() => player.seekBy(SEEK_STEP_S)}
+                  onPress={() => seekTo(position + SEEK_STEP_S * 1000)}
                   className="p-4 mx-6"
                   activeOpacity={0.7}
                 >

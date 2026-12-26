@@ -17,7 +17,7 @@ import {
 import { addTorrent } from "~/lib/api";
 import { startStreamFromQuality } from "./StreamManager";
 import { loadSources, mayNotPlay, rankSources } from "~/lib/sources";
-import { startDownload } from "~/lib/downloadActions";
+import { startDownloadChecked } from "~/lib/downloadActions";
 
 const { height } = Dimensions.get("window");
 
@@ -148,7 +148,7 @@ const QualitySheet = () => {
   const handleSelect = (option: TorrentOption) => {
     closeQualitySheet();
     if (params?.mode === "download") {
-      startDownload({
+      startDownloadChecked({
         tmdb_id: params.tmdbId,
         type: params.type === "episode" ? "tv" : "movie",
         title: params.title,

@@ -4,10 +4,17 @@ import {
   selectFile,
   getRangeProgress,
   getAudioInfo,
+  getDuration,
+  getConvertedStreamUrl,
   getStreamUrl,
   getTorrentStatus,
   VideoFile,
 } from "./api";
+
+export interface ConvertedSource {
+  baseUrl: string;
+  durationMs: number;
+}
 
 export interface EpisodeTarget {
   season: number;
@@ -118,11 +125,24 @@ export function useStream() {
         await sleep(POLL_INTERVAL_MS);
       }
 
-      // Catch audio phones can't decode (e.g. Dolby Digital Plus) before playing silently
+      // Audio phones can't decode (e.g. Dolby Digital Plus) is converted to AAC on the server;
+      // if that isn't available, warn instead of playing silently
       let audioWarning: string | null = null;
+      let converted: ConvertedSource | null = null;
       try {
         const audio = await getAudioInfo(torrent.infoHash, file.index);
-        if (!audio.supported) audioWarning = audio.labels.join(", ") || "this audio format";
+        if (!audio.supported) {
+          setMessage("Preparing audio for this phone…");
+          try {
+            const { duration } = await getDuration(torrent.infoHash, file.index);
+            converted = {
+              baseUrl: getConvertedStreamUrl(torrent.infoHash, file.index),
+              durationMs: duration * 1000,
+            };
+          } catch {
+            audioWarning = audio.labels.join(", ") || "this audio format";
+          }
+        }
       } catch {
         // Probe failures shouldn't block playback
       }
@@ -136,7 +156,7 @@ export function useStream() {
         fileName: file.name,
         fileSize: file.sizeFormatted,
       });
-      return { streamUrl, audioWarning };
+      return { streamUrl, audioWarning, converted };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to start stream";
       setState({ ...initialState, status: "error", message });

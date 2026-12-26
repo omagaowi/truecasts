@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Linking, ToastAndroid } from "react-native";
 import * as ScreenOrientation from "expo-screen-orientation";
-import { useStream, EpisodeTarget } from "~/lib/useStream";
+import { useStream, EpisodeTarget, ConvertedSource } from "~/lib/useStream";
 import { openQualitySheet, TorrentOption } from "~/lib/qualitySheet";
 import { resolutionFloor, resolutionOf } from "~/lib/sources";
 import { EpisodeRef, getNeighbors, prepareEpisode } from "~/lib/episodes";
@@ -51,6 +51,8 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   const [episodeError, setEpisodeError] = useState<string | null>(null);
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [audioWarning, setAudioWarning] = useState<string | null>(null);
+  // Set when the source's audio is being converted to AAC on the server
+  const [converted, setConverted] = useState<ConvertedSource | null>(null);
   const lastEpisodeRequest = useRef<EpisodeRef | null>(null);
 
   const handleStartStream = useCallback(
@@ -67,12 +69,13 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       setMedia(nextMedia);
       setEpisodeError(null);
       setAudioWarning(null);
+      setConverted(null);
       setShowLoader(true);
       setShowPlayer(false);
       onStreamStart?.();
 
       try {
-        const { audioWarning: warning } = await stream.startStream(
+        const { audioWarning: warning, converted: convertedSource } = await stream.startStream(
           option.magnet,
           target,
           nextMedia?.resumeFraction
@@ -82,6 +85,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
           setAudioWarning(warning);
           return;
         }
+        setConverted(convertedSource);
         setShowLoader(false);
         setShowPlayer(true);
       } catch {
@@ -101,6 +105,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       setCurrentOption(null);
       setTitle(displayTitle);
       setMedia(nextMedia);
+      setConverted(null);
       setLocalUrl(fileUri);
       setShowPlayer(true);
       onStreamStart?.();
@@ -260,6 +265,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
     setShowPlayer(false);
     setEpisodeError(null);
     setAudioWarning(null);
+    setConverted(null);
     stream.reset();
     setCurrentOption(null);
     setLocalUrl(null);
@@ -296,6 +302,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       <VideoPlayer
         visible={showPlayer}
         streamUrl={localUrl ?? stream.streamUrl}
+        converted={localUrl ? null : converted}
         title={title}
         media={media}
         hasPrev={
