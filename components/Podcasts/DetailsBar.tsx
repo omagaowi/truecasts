@@ -1,9 +1,24 @@
-import { ChevronLeft, Download } from "lucide-react-native"
+import { ChevronLeft } from "lucide-react-native"
+import { Ionicons } from "@expo/vector-icons"
 import { TouchableOpacity, View } from "react-native"
 import { useRouter } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
-const DetailsBar = ({ showDownload = false }: { showDownload?: boolean }) => {
+export type DownloadIndicator = "none" | "active" | "done"
+
+const ICONS = {
+    none: "download-outline",
+    active: "time-outline",
+    done: "checkmark-circle",
+} as const
+
+const DetailsBar = ({
+    onDownload,
+    downloadState = "none",
+}: {
+    onDownload?: () => void
+    downloadState?: DownloadIndicator
+}) => {
 
     const insets = useSafeAreaInsets()
     const router = useRouter()
@@ -18,9 +33,9 @@ const DetailsBar = ({ showDownload = false }: { showDownload?: boolean }) => {
             <TouchableOpacity activeOpacity={0.7} onPress={goBack} hitSlop={12}>
                 <ChevronLeft color="#E53935" />
             </TouchableOpacity>
-            {showDownload && (
-                <TouchableOpacity activeOpacity={0.7}>
-                    <Download color="#E53935" size={22} />
+            {onDownload && (
+                <TouchableOpacity activeOpacity={0.7} onPress={onDownload} hitSlop={12}>
+                    <Ionicons name={ICONS[downloadState]} size={22} color="#E53935" />
                 </TouchableOpacity>
             )}
         </View>

@@ -17,15 +17,18 @@ import {
 import { addTorrent } from "~/lib/api";
 import { startStreamFromQuality } from "./StreamManager";
 import { loadSources, mayNotPlay, rankSources } from "~/lib/sources";
+import { startDownload } from "~/lib/downloadActions";
 
 const { height } = Dimensions.get("window");
 
 const QualityOption = ({
   option,
   onPress,
+  download = false,
 }: {
   option: TorrentOption;
   onPress: () => void;
+  download?: boolean;
 }) => {
   const isHighSeeds = option.seeders >= 100;
   const isMediumSeeds = option.seeders >= 30 && option.seeders < 100;
@@ -88,7 +91,7 @@ const QualityOption = ({
         </View>
       </View>
       <View className="bg-[#E53935] rounded-full w-9 h-9 items-center justify-center">
-        <Ionicons name="play" size={16} color="#fff" />
+        <Ionicons name={download ? "download-outline" : "play"} size={16} color="#fff" />
       </View>
     </TouchableOpacity>
   );
@@ -122,7 +125,7 @@ const QualitySheet = () => {
       setTorrents(ranked);
 
       // Warm up metadata for the best source that should play, so tapping it starts faster
-      const likelyPick = ranked.find((o) => !mayNotPlay(o));
+      const likelyPick = p.mode === "download" ? null : ranked.find((o) => !mayNotPlay(o));
       if (likelyPick) addTorrent(likelyPick.magnet).catch(() => {});
     } catch (err) {
       console.error("[QualitySheet] Error fetching torrents:", err);
@@ -144,6 +147,20 @@ const QualitySheet = () => {
 
   const handleSelect = (option: TorrentOption) => {
     closeQualitySheet();
+    if (params?.mode === "download") {
+      startDownload({
+        tmdb_id: params.tmdbId,
+        type: params.type === "episode" ? "tv" : "movie",
+        title: params.title,
+        poster: params.poster,
+        season: params.season ?? null,
+        episode: params.episode ?? null,
+        episode_title: params.episodeTitle ?? null,
+        details: params.downloadDetails ?? null,
+        magnet: option.magnet,
+      });
+      return;
+    }
     if (params) {
       const displayTitle =
         params.type === "episode"
@@ -186,7 +203,7 @@ const QualitySheet = () => {
           className="text-primaryT text-lg px-5 mb-1"
           style={{ fontFamily: "Poppins_700Bold" }}
         >
-          Select Quality
+          {params?.mode === "download" ? "Download" : "Select Quality"}
         </Text>
         {params && (
           <Text
@@ -247,6 +264,7 @@ const QualitySheet = () => {
               key={option.id}
               option={option}
               onPress={() => handleSelect(option)}
+              download={params?.mode === "download"}
             />
           ))
         )}

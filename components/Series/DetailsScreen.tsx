@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Dimensions, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import {
+  ActivityIndicator,
+  Dimensions,
+  Image,
+  ScrollView,
+  Text,
+  ToastAndroid,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Download } from "lucide-react-native";
-import { useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import {
   BottomSheetBackdrop,
   BottomSheetBackdropProps,
@@ -18,6 +27,9 @@ import { useLibraryStore } from "~/lib/libraryStore";
 import WatchProgressBar from "~/components/WatchProgressBar";
 import { prefetchBestSource } from "~/lib/sources";
 import { Block, DetailsSkeleton, usePulse } from "~/components/Movie/DetailsScreen";
+import DetailsBar, { DownloadIndicator } from "~/components/Podcasts/DetailsBar";
+import { downloadId, DownloadItem, useDownloadsStore } from "~/lib/downloadsStore";
+import { downloadSeason } from "~/lib/downloadActions";
 
 const { width, height } = Dimensions.get("window");
 const POSTER_WIDTH = Math.min(width * 0.55, 220);
@@ -45,6 +57,40 @@ const EpisodesSkeleton = () => {
   );
 };
 
+const EpisodeDownloadIcon = ({
+  download,
+  onPress,
+}: {
+  download?: DownloadItem;
+  onPress: () => void;
+}) => {
+  const pct =
+    download && download.bytes_total > 0
+      ? Math.floor((download.bytes_downloaded / download.bytes_total) * 100)
+      : 0;
+  return (
+    <TouchableOpacity activeOpacity={0.7} className="p-2 ml-2 items-center" hitSlop={8} onPress={onPress}>
+      {!download ? (
+        <Download size={20} color="#E53935" />
+      ) : download.status === "completed" ? (
+        <Ionicons name="checkmark-circle" size={22} color="#E53935" />
+      ) : download.status === "downloading" ? (
+        <Text className="text-[#E53935] text-xs" style={{ fontFamily: "Poppins_700Bold" }}>
+          {pct}%
+        </Text>
+      ) : download.status === "preparing" ? (
+        <ActivityIndicator size="small" color="#E53935" />
+      ) : download.status === "failed" ? (
+        <Ionicons name="alert-circle-outline" size={22} color="#F44336" />
+      ) : download.status === "paused" ? (
+        <Ionicons name="pause-circle-outline" size={22} color="#E53935" />
+      ) : (
+        <Ionicons name="time-outline" size={22} color="#E53935" />
+      )}
+    </TouchableOpacity>
+  );
+};
+
 const SeriesDetails = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [series, setSeries] = useState<TVDetails | null>(null);
@@ -57,6 +103,12 @@ const SeriesDetails = () => {
   const sheetRef = useRef<BottomSheetModal>(null);
   const target = useSeriesTarget(Number(id));
   const seriesHistory = useLibraryStore((s) => s.history);
+  const allDownloads = useDownloadsStore((s) => s.items);
+  const episodeDownloads = new Map<string, DownloadItem>(
+    allDownloads
+      .filter((d) => d.tmdb_id === Number(id) && d.season !== null)
+      .map((d) => [`${d.season}:${d.episode}`, d])
+  );
   const episodeProgress = new Map(
     seriesHistory
       .filter((h) => h.tmdb_id === Number(id) && h.duration > 0)
@@ -130,8 +182,70 @@ const SeriesDetails = () => {
     );
   }
 
+  const seasonDownloads = season
+    ? episodes.map((ep) => episodeDownloads.get(`${season.season_number}:${ep.episode_number}`))
+    : [];
+  const seasonDownloadState: DownloadIndicator =
+    episodes.length > 0 && seasonDownloads.every((d) => d?.status === "completed")
+      ? "done"
+      : seasonDownloads.some((d) => d && d.status !== "completed")
+        ? "active"
+        : "none";
+
+  const episodeDetails = (ep: Episode) => ({
+    overview: series.overview,
+    year: series.year,
+    genres: series.genres,
+    episode_overview: ep.overview,
+    episode_still: ep.still,
+    runtime: ep.runtime,
+  });
+
+  const handleSeasonDownload = () => {
+    if (!season || episodes.length === 0) return;
+    downloadSeason(
+      { tmdb_id: series.id, type: "tv", title: series.title, poster: series.poster },
+      season.season_number,
+      episodes.map((ep) => ({
+        episode: ep.episode_number,
+        title: ep.name || null,
+        details: episodeDetails(ep),
+      }))
+    );
+  };
+
+  const handleEpisodeDownload = (ep: Episode) => {
+    if (!season) return;
+    const existing = episodeDownloads.get(`${season.season_number}:${ep.episode_number}`);
+    if (existing) {
+      ToastAndroid.show(
+        existing.status === "completed" ? "Already downloaded" : "Already in downloads",
+        ToastAndroid.SHORT
+      );
+      return;
+    }
+    openQualitySheet({
+      title: series.title,
+      type: "episode",
+      tmdbId: series.id,
+      poster: series.poster,
+      season: season.season_number,
+      episode: ep.episode_number,
+      episodeTitle: ep.name,
+      mode: "download",
+      downloadDetails: episodeDetails(ep),
+    });
+  };
+
   return (
     <>
+      <Stack.Screen
+        options={{
+          header: () => (
+            <DetailsBar onDownload={handleSeasonDownload} downloadState={seasonDownloadState} />
+          ),
+        }}
+      />
       <ScrollView
         className="w-full"
         contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: 20 }}
@@ -273,9 +387,10 @@ const SeriesDetails = () => {
                   </Text>
                 )}
               </View>
-              <TouchableOpacity activeOpacity={0.7} className="p-2 ml-2" hitSlop={8}>
-                <Download size={20} color="#E53935" />
-              </TouchableOpacity>
+              <EpisodeDownloadIcon
+                download={season ? episodeDownloads.get(`${season.season_number}:${ep.episode_number}`) : undefined}
+                onPress={() => handleEpisodeDownload(ep)}
+              />
             </View>
             {!!ep.overview && (
               <Text className="text-[#aaa] text-sm leading-5 mt-3" style={{ fontFamily: "Poppins_400Regular" }} numberOfLines={3}>

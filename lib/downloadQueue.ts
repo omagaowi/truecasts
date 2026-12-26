@@ -11,6 +11,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { addTorrent, getStreamUrl, selectFile, VideoFile } from "./api";
 import { DownloadItem, useDownloadsStore } from "./downloadsStore";
 import { matchesEpisode } from "./useStream";
+import { loadSources, pickEfficientSource, resolutionFloor } from "./sources";
 
 const ALBUM_NAME = "Truestream";
 const PROGRESS_SAVE_INTERVAL_MS = 1000;
@@ -46,8 +47,21 @@ function pickFile(files: VideoFile[], item: DownloadItem): VideoFile | null {
 }
 
 // Loads the torrent on the server and asks it to fetch the whole file
+async function resolveMagnet(item: DownloadItem): Promise<string> {
+  if (item.magnet) return item.magnet;
+  const torrents = await loadSources(
+    item.season !== null && item.episode !== null
+      ? { type: "episode", tmdbId: item.tmdb_id, season: item.season, episode: item.episode }
+      : { type: "movie", tmdbId: item.tmdb_id }
+  );
+  const option = pickEfficientSource(torrents, resolutionFloor(null));
+  if (!option) throw new Error("No sources found.");
+  store().update(item.id, { magnet: option.magnet });
+  return option.magnet;
+}
+
 async function prepareOnServer(item: DownloadItem) {
-  const torrent = await addTorrent(item.magnet);
+  const torrent = await addTorrent(await resolveMagnet(item));
   const file = pickFile(torrent.videoFiles, item);
   if (!file) throw new Error("No video file found in this source.");
   await selectFile(torrent.infoHash, file.index, 0, true);

@@ -9,11 +9,12 @@ import {
   NativeSyntheticEvent,
   ScrollView,
   Text,
+  ToastAndroid,
   TouchableOpacity,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import {
   CastMember,
   fetchMovie,
@@ -27,6 +28,8 @@ import WatchlistButton from "~/components/WatchlistButton";
 import { useMovieResume } from "~/lib/playTarget";
 import { useProgress } from "~/lib/libraryStore";
 import WatchProgressBar from "~/components/WatchProgressBar";
+import DetailsBar, { DownloadIndicator } from "~/components/Podcasts/DetailsBar";
+import { downloadId, useDownload } from "~/lib/downloadsStore";
 
 const { width } = Dimensions.get("window");
 const POSTER_WIDTH = Math.min(width * 0.55, 220);
@@ -203,6 +206,12 @@ const MovieDetails = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const resume = useMovieResume(Number(id));
   const progress = useProgress(Number(id), null, null);
+  const download = useDownload(downloadId(Number(id), null, null));
+  const downloadState: DownloadIndicator = !download
+    ? "none"
+    : download.status === "completed"
+      ? "done"
+      : "active";
   const [movie, setMovie] = useState<Movie | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -234,7 +243,36 @@ const MovieDetails = () => {
     );
   }
 
+  const handleDownload = () => {
+    if (download) {
+      ToastAndroid.show(
+        download.status === "completed" ? "Already downloaded" : "Already in downloads",
+        ToastAndroid.SHORT
+      );
+      return;
+    }
+    openQualitySheet({
+      title: movie.title,
+      type: "movie",
+      tmdbId: movie.id,
+      poster: movie.poster,
+      mode: "download",
+      downloadDetails: {
+        overview: movie.overview,
+        year: movie.year,
+        genres: movie.genres,
+        runtime: movie.runtime,
+      },
+    });
+  };
+
   return (
+    <>
+    <Stack.Screen
+      options={{
+        header: () => <DetailsBar onDownload={handleDownload} downloadState={downloadState} />,
+      }}
+    />
     <ScrollView
       className="w-full"
       contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: 20 }}
@@ -352,6 +390,7 @@ const MovieDetails = () => {
 
       <CastSection movieId={id} />
     </ScrollView>
+    </>
   );
 };
 

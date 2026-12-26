@@ -107,13 +107,13 @@ export default function RootLayout() {
           <Stack.Screen
             name="movie/[id]"
             options={{
-              header: () => <DetailsBar showDownload />,
+              header: () => <DetailsBar />,
             }}
           />
           <Stack.Screen
             name="series/[id]"
             options={{
-              header: () => <DetailsBar showDownload />,
+              header: () => <DetailsBar />,
             }}
           />
           <Stack.Screen

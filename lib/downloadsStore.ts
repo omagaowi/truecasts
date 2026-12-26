@@ -30,7 +30,8 @@ export interface DownloadItem {
   episode: number | null;
   episode_title: string | null;
   details: DownloadDetails | null;
-  magnet: string;
+  // null when queued from a whole season; the queue auto-picks a source when it starts
+  magnet: string | null;
   info_hash: string | null;
   file_index: number | null;
   file_name: string | null;

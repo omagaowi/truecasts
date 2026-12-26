@@ -1,5 +1,6 @@
 import { createRef } from "react";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
+import type { DownloadDetails } from "./downloadsStore";
 
 export interface TorrentOption {
   id: string;
@@ -21,6 +22,9 @@ export interface QualitySheetParams {
   resumeFrom?: number;
   resumeFraction?: number;
   episodeTitle?: string;
+  // "download" queues the picked source instead of playing it
+  mode?: "play" | "download";
+  downloadDetails?: DownloadDetails;
 }
 
 export const qualitySheetRef = createRef<BottomSheetModal>();
