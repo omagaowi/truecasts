@@ -1,6 +1,8 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useStream, EpisodeTarget } from "~/lib/useStream";
 import { TorrentOption } from "~/lib/qualitySheet";
+import { resolutionFloor, resolutionOf } from "~/lib/sources";
+import { EpisodeRef, getNeighbors, prepareEpisode } from "~/lib/episodes";
 import StreamLoader from "./StreamLoader";
 import VideoPlayer, { PlaybackMedia } from "./VideoPlayer";
 
@@ -25,74 +27,142 @@ export const startStreamFromQuality: StartStream = (option, title, target, media
 const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   const stream = useStream();
   const [title, setTitle] = useState<string>("");
-  const [currentMagnet, setCurrentMagnet] = useState<string | null>(null);
+  const [currentOption, setCurrentOption] = useState<TorrentOption | null>(null);
   const [currentTarget, setCurrentTarget] = useState<EpisodeTarget | undefined>();
   const [media, setMedia] = useState<PlaybackMedia | undefined>();
   const [showLoader, setShowLoader] = useState(false);
   const [showPlayer, setShowPlayer] = useState(false);
+  const [neighbors, setNeighbors] = useState<{ prev: EpisodeRef | null; next: EpisodeRef | null }>({
+    prev: null,
+    next: null,
+  });
+  const [episodeError, setEpisodeError] = useState<string | null>(null);
+  const lastEpisodeRequest = useRef<EpisodeRef | null>(null);
 
   const handleStartStream = useCallback(
-    async (option: TorrentOption, movieTitle: string, target?: EpisodeTarget, nextMedia?: PlaybackMedia) => {
-      console.log("[StreamManager] handleStartStream:", movieTitle);
-      setTitle(movieTitle);
-      setCurrentMagnet(option.magnet);
+    async (
+      option: TorrentOption,
+      displayTitle: string,
+      target?: EpisodeTarget,
+      nextMedia?: PlaybackMedia
+    ) => {
+      setTitle(displayTitle);
+      setCurrentOption(option);
       setCurrentTarget(target);
       setMedia(nextMedia);
+      setEpisodeError(null);
       setShowLoader(true);
       setShowPlayer(false);
       onStreamStart?.();
 
       try {
-        const url = await stream.startStream(option.magnet, target, nextMedia?.resumeFraction);
-        console.log("[StreamManager] Stream ready, showing player. URL:", url);
+        await stream.startStream(option.magnet, target, nextMedia?.resumeFraction);
         setShowLoader(false);
         setShowPlayer(true);
-      } catch (err) {
-        console.error("[StreamManager] Stream failed:", err);
+      } catch {
         // Error state is handled by useStream
       }
     },
     [stream, onStreamStart]
   );
 
-  // Register callback for external calls
   streamManagerCallback = handleStartStream;
+
+  const isEpisode = media?.season != null && media?.episode != null;
+
+  useEffect(() => {
+    setNeighbors({ prev: null, next: null });
+    if (!media || media.season == null || media.episode == null) return;
+    let cancelled = false;
+    getNeighbors(media.tmdb_id, { season: media.season, episode: media.episode })
+      .then((n) => {
+        if (!cancelled) setNeighbors(n);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [media?.tmdb_id, media?.season, media?.episode]);
+
+  const floor = resolutionFloor(
+    currentOption ? resolutionOf(`${currentOption.title} ${currentOption.quality}`) : null
+  );
+
+  const prepareNext = useCallback(() => {
+    if (!media || !neighbors.next) return;
+    prepareEpisode(media.tmdb_id, neighbors.next, floor).catch(() => {});
+  }, [media, neighbors.next, floor]);
+
+  const playEpisode = useCallback(
+    async (ref: EpisodeRef) => {
+      if (!media) return;
+      lastEpisodeRequest.current = ref;
+      const displayTitle = `${media.title} S${ref.season}E${ref.episode}`;
+      setTitle(displayTitle);
+      setEpisodeError(null);
+      stream.reset();
+      setShowPlayer(false);
+      setShowLoader(true);
+
+      try {
+        const { option, episodeTitle } = await prepareEpisode(media.tmdb_id, ref, floor);
+        await handleStartStream(option, displayTitle, ref, {
+          tmdb_id: media.tmdb_id,
+          title: media.title,
+          poster: media.poster,
+          season: ref.season,
+          episode: ref.episode,
+          episodeTitle,
+        });
+      } catch (err) {
+        setEpisodeError(err instanceof Error ? err.message : "Couldn't load that episode.");
+      }
+    },
+    [media, floor, stream, handleStartStream]
+  );
 
   const handleClose = useCallback(() => {
     setShowLoader(false);
     setShowPlayer(false);
+    setEpisodeError(null);
     stream.reset();
-    setCurrentMagnet(null);
+    setCurrentOption(null);
     onStreamEnd?.();
   }, [stream, onStreamEnd]);
 
   const handleRetry = useCallback(() => {
-    if (currentMagnet) {
-      stream.reset();
-      handleStartStream(
-        { magnet: currentMagnet } as TorrentOption,
-        title,
-        currentTarget,
-        media
-      );
+    if (episodeError && lastEpisodeRequest.current) {
+      playEpisode(lastEpisodeRequest.current);
+      return;
     }
-  }, [currentMagnet, currentTarget, media, title, stream, handleStartStream]);
+    if (currentOption) {
+      stream.reset();
+      handleStartStream(currentOption, title, currentTarget, media);
+    }
+  }, [episodeError, playEpisode, currentOption, currentTarget, media, title, stream, handleStartStream]);
+
+  const isError = stream.isError || !!episodeError;
 
   return (
     <>
       <StreamLoader
         visible={showLoader}
-        message={stream.message}
+        message={episodeError ?? (stream.message || "Finding the best source...")}
         title={title}
-        isError={stream.isError}
+        isError={isError}
         onClose={handleClose}
-        onRetry={stream.isError ? handleRetry : undefined}
+        onRetry={isError ? handleRetry : undefined}
       />
       <VideoPlayer
         visible={showPlayer}
         streamUrl={stream.streamUrl}
         title={title}
         media={media}
+        hasPrev={isEpisode && !!neighbors.prev}
+        hasNext={isEpisode && !!neighbors.next}
+        onPrev={() => neighbors.prev && playEpisode(neighbors.prev)}
+        onNext={() => neighbors.next && playEpisode(neighbors.next)}
+        onNearEnd={prepareNext}
         onClose={handleClose}
       />
     </>

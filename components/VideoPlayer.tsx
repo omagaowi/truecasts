@@ -28,6 +28,11 @@ interface VideoPlayerProps {
   streamUrl: string | null;
   title?: string;
   media?: PlaybackMedia;
+  hasPrev?: boolean;
+  hasNext?: boolean;
+  onPrev?: () => void;
+  onNext?: () => void;
+  onNearEnd?: () => void;
   onClose: () => void;
 }
 
@@ -35,6 +40,8 @@ const SAVE_INTERVAL_MS = 10000;
 // Seconds of playback before an item counts as watched enough to save
 const MIN_SAVE_POSITION_MS = 5000;
 const SEEK_STEP_S = 10;
+// How long before the end to start preparing the next episode
+const PREPARE_NEXT_BEFORE_END_MS = 15 * 60 * 1000;
 
 function formatTime(millis: number): string {
   const totalSeconds = Math.floor(millis / 1000);
@@ -48,7 +55,18 @@ function formatTime(millis: number): string {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerProps) => {
+const VideoPlayer = ({
+  visible,
+  streamUrl,
+  title,
+  media,
+  hasPrev = false,
+  hasNext = false,
+  onPrev,
+  onNext,
+  onNearEnd,
+  onClose,
+}: VideoPlayerProps) => {
   const source = visible && streamUrl ? { uri: streamUrl } : null;
   const player = useVideoPlayer(source, (p) => {
     p.timeUpdateEventInterval = 0.5;
@@ -74,6 +92,7 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
   const [isSeeking, setIsSeeking] = useState(false);
   const hideControlsTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedAt = useRef(0);
+  const nearEndFiredFor = useRef<string | null>(null);
 
   const position = currentTime * 1000;
   const duration = (player.duration || 0) * 1000;
@@ -94,6 +113,22 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
   useEffect(() => {
     if (isPlaying && Date.now() - lastSavedAt.current >= SAVE_INTERVAL_MS) saveProgress();
   }, [currentTime, isPlaying]);
+
+  useEffect(() => {
+    if (!onNearEnd || !streamUrl || duration <= 0 || position <= 0) return;
+    if (nearEndFiredFor.current === streamUrl) return;
+    if (duration - position <= PREPARE_NEXT_BEFORE_END_MS) {
+      nearEndFiredFor.current = streamUrl;
+      onNearEnd();
+    }
+  }, [currentTime, duration, streamUrl, onNearEnd]);
+
+  const goToEpisode = (go?: () => void) => {
+    if (!go) return;
+    saveProgress();
+    player.pause();
+    go();
+  };
 
   useEffect(() => {
     if (!visible) {
@@ -299,7 +334,7 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
                   {formatTime(duration)}
                 </Text>
               </View>
-              <View className="flex-row">
+              <View className="flex-row items-center">
                 <TouchableOpacity
                   onPress={() => setLocked((v) => !v)}
                   hitSlop={12}
@@ -311,6 +346,34 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
                     {locked ? "Unlock" : "Lock"}
                   </Text>
                 </TouchableOpacity>
+                {!locked && (hasPrev || hasNext) && (
+                  <View className="flex-row ml-auto">
+                    {hasPrev && (
+                      <TouchableOpacity
+                        onPress={() => goToEpisode(onPrev)}
+                        hitSlop={12}
+                        className="flex-row items-center bg-white/15 rounded-md px-3 py-2"
+                      >
+                        <Ionicons name="play-skip-back" size={16} color="#fff" />
+                        <Text className="text-white text-xs ml-2" style={{ fontFamily: "Poppins_700Bold" }}>
+                          Prev
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                    {hasNext && (
+                      <TouchableOpacity
+                        onPress={() => goToEpisode(onNext)}
+                        hitSlop={12}
+                        className="flex-row items-center bg-white/15 rounded-md px-3 py-2 ml-3"
+                      >
+                        <Text className="text-white text-xs mr-2" style={{ fontFamily: "Poppins_700Bold" }}>
+                          Next
+                        </Text>
+                        <Ionicons name="play-skip-forward" size={16} color="#fff" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
               </View>
             </View>
           </View>

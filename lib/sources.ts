@@ -80,3 +80,59 @@ export async function prefetchBestSource(query: SourceQuery): Promise<void> {
   const best = ranked.find((o) => !mayNotPlay(o));
   if (best) await addTorrent(best.magnet);
 }
+
+const GREEN_SEEDERS = 100;
+const DEFAULT_FLOOR = 720;
+
+export function resolutionOf(text: string): number | null {
+  const t = text.toLowerCase();
+  if (/2160p|\b4k\b|uhd/.test(t)) return 2160;
+  const m = t.match(/\b(1080|720|576|480|360|240)p\b/);
+  return m ? Number(m[1]) : null;
+}
+
+// Default floor is 720p; if the current source is already lower, that becomes the floor
+export function resolutionFloor(currentResolution: number | null): number {
+  return currentResolution !== null && currentResolution < DEFAULT_FLOOR
+    ? currentResolution
+    : DEFAULT_FLOOR;
+}
+
+// Prefers green, playable sources at the lowest resolution at or above the floor, then the smallest file
+export function pickEfficientSource(
+  torrents: TorrentResult[],
+  floor: number
+): TorrentOption | null {
+  const options = torrents.map(toOption);
+  if (options.length === 0) return null;
+
+  const score = (o: TorrentOption) => {
+    const res = resolutionOf(`${o.title} ${o.quality}`);
+    const playable = !mayNotPlay(o);
+    const green = o.seeders >= GREEN_SEEDERS;
+    const tier = playable && green ? 0 : playable ? 1 : green ? 2 : 3;
+    const belowFloor = res !== null && res < floor ? 1 : 0;
+    return {
+      tier,
+      belowFloor,
+      dead: o.seeders < MIN_SEEDERS ? 1 : 0,
+      unknownRes: res === null ? 1 : 0,
+      res: res ?? Number.MAX_SAFE_INTEGER,
+      size: sizeInGB(o.size) ?? Number.MAX_SAFE_INTEGER,
+      seeders: o.seeders,
+    };
+  };
+
+  return options
+    .map((o) => ({ o, s: score(o) }))
+    .sort(
+      (a, b) =>
+        a.s.dead - b.s.dead ||
+        a.s.belowFloor - b.s.belowFloor ||
+        a.s.tier - b.s.tier ||
+        a.s.unknownRes - b.s.unknownRes ||
+        a.s.res - b.s.res ||
+        a.s.size - b.s.size ||
+        b.s.seeders - a.s.seeders
+    )[0].o;
+}

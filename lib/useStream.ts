@@ -37,7 +37,7 @@ const POLL_INTERVAL_MS = 1500;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function matchesEpisode(name: string, { season, episode }: EpisodeTarget): boolean {
+export function matchesEpisode(name: string, { season, episode }: EpisodeTarget): boolean {
   const s = String(season).padStart(2, "0");
   const e = String(episode).padStart(2, "0");
   const patterns = [
