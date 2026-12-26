@@ -29,7 +29,13 @@
       ],
       "permissions": [
         "android.permission.POST_NOTIFICATIONS"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundImage": "./assets/images/adaptive-icon-background.png",
+        "backgroundColor": "#E53935",
+        "monochromeImage": "./assets/images/adaptive-icon.png"
+      }
     },
     "ios": {
       "bundleIdentifier": "com.omagaowi12.trucasts",
@@ -75,6 +81,7 @@
       "@kesha-antonov/react-native-background-downloader",
       "expo-video"
     ],
-    "orientation": "portrait"
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png"
   }
 }
