@@ -12,6 +12,7 @@ export function playFromHistory(item: HistoryItem, fromStart = false) {
     poster: item.poster,
     season: item.season ?? undefined,
     episode: item.episode ?? undefined,
+    episodeTitle: item.episode_title ?? undefined,
     resumeFrom: fromStart ? 0 : item.watch_timestamp,
     resumeFraction:
       fromStart || item.duration <= 0 ? 0 : item.watch_timestamp / item.duration,

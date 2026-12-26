@@ -8,6 +8,7 @@ export interface HistoryItem {
   poster: string | null;
   season: number | null;
   episode: number | null;
+  episode_title: string | null;
   watch_timestamp: number;
   duration: number;
   created_at: string;
@@ -39,7 +40,14 @@ const RECENT_LIMIT = 20;
 
 export type HistoryInput = Pick<
   HistoryItem,
-  "tmdb_id" | "title" | "poster" | "season" | "episode" | "watch_timestamp" | "duration"
+  | "tmdb_id"
+  | "title"
+  | "poster"
+  | "season"
+  | "episode"
+  | "episode_title"
+  | "watch_timestamp"
+  | "duration"
 >;
 
 export type WatchlistInput = Pick<WatchlistItem, "tmdb_id" | "type" | "title" | "poster">;

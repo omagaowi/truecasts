@@ -17,7 +17,7 @@ import Slider from "@react-native-community/slider";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { HistoryInput, useLibraryStore } from "~/lib/libraryStore";
 
-export type PlaybackMedia = Omit<HistoryInput, "watch_timestamp" | "duration"> & {
+export type PlaybackMedia = Omit<HistoryInput, "watch_timestamp" | "duration" | "episode_title"> & {
   resumeFrom?: number;
   resumeFraction?: number;
   episodeTitle?: string;
@@ -83,7 +83,12 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
     if (!media || position < MIN_SAVE_POSITION_MS || duration <= 0) return;
     lastSavedAt.current = Date.now();
     const { resumeFrom: _from, resumeFraction: _fraction, episodeTitle: _name, ...entry } = media;
-    useLibraryStore.getState().saveProgress({ ...entry, watch_timestamp: position, duration });
+    useLibraryStore.getState().saveProgress({
+      ...entry,
+      episode_title: media.episodeTitle ?? null,
+      watch_timestamp: position,
+      duration,
+    });
   };
 
   useEffect(() => {
