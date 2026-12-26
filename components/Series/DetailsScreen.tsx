@@ -13,6 +13,8 @@ import { Episode, fetchSeason, fetchTV, Season, TVDetails } from "~/lib/api";
 import ErrorState from "~/components/ErrorState";
 import { openQualitySheet } from "~/lib/qualitySheet";
 import WatchlistButton from "~/components/WatchlistButton";
+import { useSeriesTarget } from "~/lib/playTarget";
+import { prefetchBestSource } from "~/lib/sources";
 import { Block, DetailsSkeleton, usePulse } from "~/components/Movie/DetailsScreen";
 
 const { width, height } = Dimensions.get("window");
@@ -51,6 +53,18 @@ const SeriesDetails = () => {
   const [episodesLoading, setEpisodesLoading] = useState(false);
   const [episodesError, setEpisodesError] = useState<string | null>(null);
   const sheetRef = useRef<BottomSheetModal>(null);
+  const target = useSeriesTarget(Number(id));
+
+  useEffect(() => {
+    if (!target) return;
+    // Search sources and fetch the best one's metadata in the background, so Play starts faster
+    prefetchBestSource({
+      type: "episode",
+      tmdbId: Number(id),
+      season: target.season,
+      episode: target.episode,
+    }).catch(() => {});
+  }, [id, target?.season, target?.episode]);
 
   const load = async () => {
     setLoading(true);
@@ -145,25 +159,28 @@ const SeriesDetails = () => {
           <View className="flex-row mt-6">
             <TouchableOpacity
               activeOpacity={0.8}
-              className="bg-[#E53935] flex-row items-center justify-center rounded-md mx-[7px] w-[140px] h-[45px]"
+              className={`bg-[#E53935] flex-row items-center justify-center rounded-md mx-[7px] min-w-[140px] px-5 h-[45px] ${target ? "" : "opacity-60"}`}
+              disabled={!target}
               onPress={() => {
-                const firstEp = episodes[0];
-                if (firstEp && season) {
-                  openQualitySheet({
-                    title: series.title,
-                    type: "episode",
-                    tmdbId: series.id,
-                    poster: series.poster,
-                    season: season.season_number,
-                    episode: firstEp.episode_number,
-                    episodeTitle: firstEp.name,
-                  });
-                }
+                if (!target) return;
+                openQualitySheet({
+                  title: series.title,
+                  type: "episode",
+                  tmdbId: series.id,
+                  poster: series.poster,
+                  season: target.season,
+                  episode: target.episode,
+                  episodeTitle: target.episodeTitle,
+                  resumeFrom: target.resumeFrom,
+                  resumeFraction: target.resumeFraction,
+                });
               }}
             >
               <Ionicons name="play" size={20} color="#fff" />
               <Text className="text-white ml-2" style={{ fontFamily: "Poppins_700Bold" }}>
-                Play
+                {target
+                  ? `${target.resume ? "Continue" : "Play"} S${target.season}E${target.episode}`
+                  : "Play"}
               </Text>
             </TouchableOpacity>
             <WatchlistButton

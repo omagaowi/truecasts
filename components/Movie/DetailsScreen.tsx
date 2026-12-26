@@ -24,6 +24,7 @@ import ErrorState from "~/components/ErrorState";
 import { openQualitySheet } from "~/lib/qualitySheet";
 import { prefetchBestSource } from "~/lib/sources";
 import WatchlistButton from "~/components/WatchlistButton";
+import { useMovieResume } from "~/lib/playTarget";
 
 const { width } = Dimensions.get("window");
 const POSTER_WIDTH = Math.min(width * 0.55, 220);
@@ -198,6 +199,7 @@ const CastSection = ({ movieId }: { movieId: string }) => {
 
 const MovieDetails = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const resume = useMovieResume(Number(id));
   const [movie, setMovie] = useState<Movie | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -268,19 +270,21 @@ const MovieDetails = () => {
         <View className="flex-row mt-6">
           <TouchableOpacity
             activeOpacity={0.8}
-            className="bg-[#E53935] flex-row items-center justify-center rounded-md mx-[7px] w-[140px] h-[45px]"
+            className="bg-[#E53935] flex-row items-center justify-center rounded-md mx-[7px] min-w-[140px] px-5 h-[45px]"
             onPress={() =>
               openQualitySheet({
                 title: movie.title,
                 type: "movie",
                 tmdbId: movie.id,
                 poster: movie.poster,
+                resumeFrom: resume?.resumeFrom,
+                resumeFraction: resume?.resumeFraction,
               })
             }
           >
             <Ionicons name="play" size={20} color="#fff" />
             <Text className="text-white ml-2" style={{ fontFamily: "Poppins_700Bold" }}>
-              Play
+              {resume ? "Continue Watching" : "Play"}
             </Text>
           </TouchableOpacity>
           <WatchlistButton

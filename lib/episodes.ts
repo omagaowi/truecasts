@@ -65,7 +65,7 @@ export async function getNeighbors(
   return { prev, next };
 }
 
-async function getEpisodeTitle(tmdbId: number, ref: EpisodeRef): Promise<string | undefined> {
+export async function getEpisodeTitle(tmdbId: number, ref: EpisodeRef): Promise<string | undefined> {
   const key = `${tmdbId}:${ref.season}`;
   let pending = episodeNamesCache.get(key);
   if (!pending) {
@@ -119,4 +119,9 @@ export function prepareEpisode(
   task.catch(() => prepared.delete(key));
   prepared.set(key, task);
   return task;
+}
+
+export async function getFirstEpisode(tmdbId: number): Promise<EpisodeRef | null> {
+  const seasons = await getSeasons(tmdbId);
+  return seasons.length > 0 ? { season: seasons[0].season, episode: 1 } : null;
 }
