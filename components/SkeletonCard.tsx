@@ -1,8 +1,12 @@
 import { useEffect, useRef } from "react";
-import { Animated, Dimensions, View } from "react-native";
+import {
+  Animated,
+  View,
+  useWindowDimensions,
+} from "react-native";
 
 const SkeletonCard = () => {
-  const { width } = Dimensions.get("window");
+  const { width } = useWindowDimensions();
   const cardWidth = (width - 48) / 2;
   const cardHeight = cardWidth * 1.5;
 

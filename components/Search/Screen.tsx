@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   Image,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -9,6 +8,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -98,7 +98,7 @@ const RecentCard = ({ item }: { item: RecentItem }) => {
 
 const MediaCard = ({ item }: { item: PopularItem }) => {
   const router = useRouter();
-  const { width } = Dimensions.get("window");
+  const { width } = useWindowDimensions();
   const cardWidth = (width - 48) / 2;
   const cardHeight = cardWidth * 1.5;
 

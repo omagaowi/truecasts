@@ -1,4 +1,10 @@
-import { Dimensions, Text, TextInput, TouchableOpacity, View } from "react-native";
+import {
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useSearchStore } from "~/lib/searchStore";
@@ -6,7 +12,7 @@ import { useRef } from "react";
 
 const SearchBar = () => {
   const insets = useSafeAreaInsets();
-  const { width } = Dimensions.get("window");
+  const { width } = useWindowDimensions();
   const inputRef = useRef<TextInput>(null);
 
   const { query, setQuery, clear } = useSearchStore();

@@ -1,5 +1,10 @@
 import { useRef } from "react";
-import { Dimensions, FlatList, Text, View } from "react-native";
+import {
+  FlatList,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import BottomBar from "~/components/BottomBar";
 import HistoryCard from "~/components/History/HistoryCard";
@@ -9,10 +14,8 @@ import HistoryOptionsSheet, {
 import { useLibraryStore } from "~/lib/libraryStore";
 import { playFromHistory } from "~/lib/historyActions";
 
-const { width } = Dimensions.get("window");
 const H_PADDING = 18;
 const GAP = 12;
-const CARD_WIDTH = (width - H_PADDING * 2 - GAP) / 2;
 
 const EmptyHistory = () => (
   <View className="flex-1 items-center justify-center py-24 px-6">
@@ -34,6 +37,8 @@ const EmptyHistory = () => (
 export default function HistoryScreen() {
   const history = useLibraryStore((s) => s.history);
   const optionsRef = useRef<HistoryOptionsSheetRef>(null);
+  const { width } = useWindowDimensions();
+  const cardWidth = (width - H_PADDING * 2 - GAP) / 2;
 
   return (
     <View className="flex-1 relative bg-secondary/30">
@@ -56,7 +61,7 @@ export default function HistoryScreen() {
           <View className="mb-6">
             <HistoryCard
               item={item}
-              width={CARD_WIDTH}
+              width={cardWidth}
               onPress={() => playFromHistory(item)}
               onLongPress={() => optionsRef.current?.present(item)}
             />

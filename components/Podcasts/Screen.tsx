@@ -1,11 +1,11 @@
 import {
   Alert,
-  Dimensions,
   Image,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useRef } from "react";
 import { useRouter } from "expo-router";
@@ -51,7 +51,8 @@ const SectionHeader = ({
 
 const WatchlistCard = ({ item }: { item: WatchlistItem }) => {
   const router = useRouter();
-  const cardWidth = (Dimensions.get("window").width - 48) / 2;
+  const { width } = useWindowDimensions();
+  const cardWidth = (width - 48) / 2;
   const cardHeight = cardWidth * 1.5; // 2:3 aspect ratio (TMDB poster standard)
 
   const confirmRemove = () =>
