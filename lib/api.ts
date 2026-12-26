@@ -1,5 +1,4 @@
 export const API_BASE_URL = "https://truestream-api.fly.dev/api/v1";
-console.log("[API] Base URL:", API_BASE_URL);
 
 export interface PopularItem {
   id: number;
@@ -24,11 +23,9 @@ export async function fetchPopular(
   page: number = 1
 ): Promise<PopularResponse> {
   const url = `${API_BASE_URL}/streaming/popular/${type}?page=${page}`;
-  console.log("[API] Fetching:", url);
 
   try {
     const response = await fetch(url);
-    console.log("[API] Response status:", response.status);
 
     if (!response.ok) {
       const text = await response.text();
@@ -337,11 +334,9 @@ export async function searchMedia(
   type: "movie" | "tv" | "multi" = "multi"
 ): Promise<PopularResponse> {
   const url = `${API_BASE_URL}/streaming/search?q=${encodeURIComponent(query)}&type=${type}&page=${page}`;
-  console.log("[API] Searching:", url);
 
   try {
     const response = await fetch(url);
-    console.log("[API] Response status:", response.status);
 
     if (!response.ok) {
       const text = await response.text();

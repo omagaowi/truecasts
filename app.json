@@ -7,26 +7,6 @@
       "package": "com.omagaowi12.trucasts",
       "allowBackup": false,
       "softwareKeyboardLayoutMode": "pan",
-      "intentFilters": [
-        {
-          "action": "VIEW",
-          "autoVerify": false,
-          "data": [
-            {
-              "scheme": "trucasts"
-            },
-            {
-              "scheme": "https",
-              "host": "joc-line-frontend.vercel.app",
-              "pathPrefix": "/signup"
-            }
-          ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
-        }
-      ],
       "permissions": [
         "android.permission.POST_NOTIFICATIONS"
       ],
@@ -38,16 +18,7 @@
       }
     },
     "ios": {
-      "bundleIdentifier": "com.omagaowi12.trucasts",
-      "associatedDomains": [
-        "applinks:joc-line-frontend.vercel.app"
-      ],
-      "infoPlist": {
-        "UIBackgroundModes": [
-          "audio"
-        ],
-        "NSAppleMusicUsageDescription": "This app uses audio playback for podcasts."
-      }
+      "bundleIdentifier": "com.omagaowi12.trucasts"
     },
     "extra": {
       "eas": {
@@ -56,18 +27,6 @@
     },
     "plugins": [
       "expo-font",
-      [
-        "expo-web-browser",
-        {
-          "experimentalLauncherActivity": false
-        }
-      ],
-      [
-        "expo-av",
-        {
-          "microphonePermission": false
-        }
-      ],
       "expo-screen-orientation",
       [
         "expo-media-library",

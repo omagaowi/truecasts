@@ -32,13 +32,6 @@
         <data android:scheme="exp+trucasts"/>
         <data android:scheme="trucasts"/>
       </intent-filter>
-      <intent-filter data-generated="true">
-        <action android:name="android.intent.action.VIEW"/>
-        <data android:scheme="trucasts"/>
-        <data android:scheme="https" android:host="joc-line-frontend.vercel.app" android:pathPrefix="/signup"/>
-        <category android:name="android.intent.category.BROWSABLE"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-      </intent-filter>
     </activity>
   </application>
 </manifest>

@@ -7,7 +7,6 @@ import {
   ThemeProvider,
 } from "@react-navigation/native";
 import { Stack } from "expo-router";
-import { StyleSheet } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as React from "react";
 import { Platform } from "react-native";
@@ -19,9 +18,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import PodcastsBar from "~/components/Podcasts/Bar";
 import SearchBar from "~/components/Search/Bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import BottomSheet, { BottomSheetModalProvider, BottomSheetView } from "@gorhom/bottom-sheet";
-import { useCallback, useMemo, useEffect } from "react";
-import NowPlaying from "~/components/NowPlaying";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+import { useEffect } from "react";
 import DetailsBar from "~/components/Podcasts/DetailsBar";
 import QualitySheet from "~/components/QualitySheet";
 import PlayChoiceSheet from "~/components/PlayChoiceSheet";
@@ -32,7 +30,6 @@ import {
   Poppins_700Bold,
 } from "@expo-google-fonts/poppins";
 import { colorScheme } from "nativewind";
-import { playerSheetRef } from "~/lib/playerSheet";
 import { initDownloadQueue } from "~/lib/downloadQueue";
 
 
@@ -64,12 +61,6 @@ export default function RootLayout() {
   usePlatformSpecificSetup();
   const { isDarkColorScheme } = useColorScheme();
 
-  const snapPoints = useMemo(() => ["1%", "100%"], []);
-
-  const handleSheetChange = useCallback((index: number) => {}, []);
-
-
-
   useEffect(() => {
     colorScheme.set("dark");
     initDownloadQueue();
@@ -97,12 +88,6 @@ export default function RootLayout() {
             name="search"
             options={{
               header: () => <SearchBar />,
-            }}
-          />
-          <Stack.Screen
-            name="podcast/[id]"
-            options={{
-              header: () => <DetailsBar />,
             }}
           />
           <Stack.Screen
@@ -135,27 +120,6 @@ export default function RootLayout() {
         <PlayChoiceSheet />
         <StreamManager />
       </ThemeProvider>
-      <BottomSheet
-        activeOffsetY={[-1, 1]}
-        failOffsetX={[-5, 5]}
-        enableContentPanningGesture={true}
-        detached={true}
-        overDragResistanceFactor={0.5}
-        ref={playerSheetRef}
-        backgroundStyle={{
-          backgroundColor: isDarkColorScheme ? "#000" : "#fff",
-        }}
-        snapPoints={snapPoints}
-        enableDynamicSizing={false}
-        onChange={handleSheetChange}
-      >
-        <BottomSheetView
-          className="dark:bg-[#000]"
-          style={styles.contentContainer}
-        >
-          <NowPlaying />
-        </BottomSheetView>
-      </BottomSheet>
     </BottomSheetModalProvider>
     </GestureHandlerRootView>
     </SafeAreaProvider>
@@ -178,13 +142,5 @@ function useSetAndroidNavigationBar() {
     setAndroidNavigationBar("dark");
   }, []);
 }
-
-const styles = StyleSheet.create({
-  contentContainer: {
-    backgroundColor: "#000",
-    flex: 1,
-    overflow: "hidden",
-  },
-});
 
 function noop() {}
