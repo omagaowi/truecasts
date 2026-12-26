@@ -25,6 +25,18 @@ export interface WatchlistItem {
   account_id: string | null;
 }
 
+export interface RecentItem {
+  tmdb_id: number;
+  type: "movie" | "tv";
+  title: string;
+  poster: string | null;
+  year: string;
+  opened_at: string;
+  account_id: string | null;
+}
+
+const RECENT_LIMIT = 20;
+
 export type HistoryInput = Pick<
   HistoryItem,
   "tmdb_id" | "title" | "poster" | "season" | "episode" | "watch_timestamp" | "duration"
@@ -35,6 +47,8 @@ export type WatchlistInput = Pick<WatchlistItem, "tmdb_id" | "type" | "title" | 
 interface LibraryState {
   history: HistoryItem[];
   watchlist: WatchlistItem[];
+  recent: RecentItem[];
+  addRecent: (input: Omit<RecentItem, "opened_at" | "account_id">) => void;
   saveProgress: (input: HistoryInput) => void;
   removeFromHistory: (tmdbId: number, season: number | null, episode: number | null) => void;
   addToWatchlist: (input: WatchlistInput) => void;
@@ -56,6 +70,15 @@ export const useLibraryStore = create<LibraryState>()(
     (set, get) => ({
       history: [],
       watchlist: [],
+      recent: [],
+
+      addRecent: (input) =>
+        set((state) => ({
+          recent: [
+            { ...input, opened_at: now(), account_id: null },
+            ...state.recent.filter((r) => !(r.tmdb_id === input.tmdb_id && r.type === input.type)),
+          ].slice(0, RECENT_LIMIT),
+        })),
 
       saveProgress: (input) =>
         set((state) => {
@@ -112,7 +135,11 @@ export const useLibraryStore = create<LibraryState>()(
     {
       name: "truestream-library",
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (state) => ({ history: state.history, watchlist: state.watchlist }),
+      partialize: (state) => ({
+        history: state.history,
+        watchlist: state.watchlist,
+        recent: state.recent,
+      }),
     }
   )
 );

@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Dimensions,
   Image,
-  ImageSourcePropType,
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
@@ -20,47 +19,9 @@ import {
   PopularItem,
 } from "~/lib/api";
 import { useSearchStore } from "~/lib/searchStore";
+import { RecentItem, useLibraryStore } from "~/lib/libraryStore";
 import { SkeletonCardRow } from "~/components/SkeletonCard";
 import ErrorState from "~/components/ErrorState";
-
-type MediaItem = {
-  id: string;
-  title: string;
-  image: ImageSourcePropType;
-  type: "movie" | "tv";
-  year?: string;
-};
-
-const recentlyOpened: MediaItem[] = [
-  {
-    id: "r1",
-    title: "Interstellar",
-    image: require("../../assets/images/movie3.jpg"),
-    type: "movie",
-    year: "2014",
-  },
-  {
-    id: "r2",
-    title: "Breaking Bad",
-    image: require("../../assets/images/movie4.jpg"),
-    type: "tv",
-    year: "2008",
-  },
-  {
-    id: "r3",
-    title: "Dune",
-    image: require("../../assets/images/movie7.jpg"),
-    type: "movie",
-    year: "2021",
-  },
-  {
-    id: "r4",
-    title: "The Avengers",
-    image: require("../../assets/images/movie5.jpg"),
-    type: "movie",
-    year: "2012",
-  },
-];
 
 const SectionHeader = ({
   title,
@@ -91,7 +52,7 @@ const SectionHeader = ({
   </View>
 );
 
-const RecentCard = ({ item }: { item: MediaItem }) => {
+const RecentCard = ({ item }: { item: RecentItem }) => {
   const router = useRouter();
   const cardWidth = 120;
   const cardHeight = cardWidth * 1.5;
@@ -103,17 +64,26 @@ const RecentCard = ({ item }: { item: MediaItem }) => {
       onPress={() =>
         router.navigate({
           pathname: item.type === "movie" ? "/movie/[id]" : "/series/[id]",
-          params: { id: item.id },
+          params: { id: item.tmdb_id },
         })
       }
       activeOpacity={0.8}
     >
-      <Image
-        source={item.image}
-        className="w-full rounded-lg"
-        style={{ height: cardHeight }}
-        resizeMode="cover"
-      />
+      {item.poster ? (
+        <Image
+          source={{ uri: item.poster }}
+          className="w-full rounded-lg"
+          style={{ height: cardHeight, backgroundColor: "#1d1d1d" }}
+          resizeMode="cover"
+        />
+      ) : (
+        <View
+          style={{ height: cardHeight, borderRadius: 8 }}
+          className="w-full bg-[#1d1d1d] items-center justify-center"
+        >
+          <Text className="text-[#666] text-xs">No Image</Text>
+        </View>
+      )}
       <Text
         className="mt-2 text-primaryT text-sm"
         numberOfLines={1}
@@ -133,6 +103,13 @@ const MediaCard = ({ item }: { item: PopularItem }) => {
   const cardHeight = cardWidth * 1.5;
 
   const handlePress = () => {
+    useLibraryStore.getState().addRecent({
+      tmdb_id: item.id,
+      type: item.type,
+      title: item.title,
+      poster: item.poster,
+      year: item.year,
+    });
     if (item.type === "movie") {
       router.navigate({
         pathname: "/movie/[id]",
@@ -191,6 +168,7 @@ const MediaCard = ({ item }: { item: PopularItem }) => {
 };
 
 const Search = () => {
+  const recent = useLibraryStore((s) => s.recent);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
   const { query: searchQuery } = useSearchStore();
 
@@ -448,19 +426,20 @@ const Search = () => {
       ) : (
         /* Default View */
         <>
-          {/* Recently Opened Section */}
-          <View className="mt-4 mb-6">
-            <SectionHeader title="Recently Opened" showViewMore />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingRight: 12 }}
-            >
-              {recentlyOpened.map((item) => (
-                <RecentCard key={item.id} item={item} />
-              ))}
-            </ScrollView>
-          </View>
+          {recent.length > 0 && (
+            <View className="mt-4 mb-6">
+              <SectionHeader title="Recently Opened" />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingRight: 12 }}
+              >
+                {recent.map((item) => (
+                  <RecentCard key={`${item.type}-${item.tmdb_id}`} item={item} />
+                ))}
+              </ScrollView>
+            </View>
+          )}
 
           {/* Popular Section */}
           <View>
