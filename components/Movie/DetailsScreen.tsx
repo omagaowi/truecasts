@@ -23,6 +23,7 @@ import {
 import ErrorState from "~/components/ErrorState";
 import { openQualitySheet } from "~/lib/qualitySheet";
 import { prefetchBestSource } from "~/lib/sources";
+import WatchlistButton from "~/components/WatchlistButton";
 
 const { width } = Dimensions.get("window");
 const POSTER_WIDTH = Math.min(width * 0.55, 220);
@@ -282,12 +283,9 @@ const MovieDetails = () => {
               Play
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            className="bg-[#1d1d1d] items-center justify-center rounded-md mx-[7px] w-[70px] h-[45px]"
-          >
-            <Ionicons name="add" size={24} color="#E53935" />
-          </TouchableOpacity>
+          <WatchlistButton
+            item={{ tmdb_id: movie.id, type: "movie", title: movie.title, poster: movie.poster }}
+          />
         </View>
       </View>
 

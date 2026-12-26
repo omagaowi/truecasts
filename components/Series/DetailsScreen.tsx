@@ -12,6 +12,7 @@ import {
 import { Episode, fetchSeason, fetchTV, Season, TVDetails } from "~/lib/api";
 import ErrorState from "~/components/ErrorState";
 import { openQualitySheet } from "~/lib/qualitySheet";
+import WatchlistButton from "~/components/WatchlistButton";
 import { Block, DetailsSkeleton, usePulse } from "~/components/Movie/DetailsScreen";
 
 const { width, height } = Dimensions.get("window");
@@ -164,12 +165,9 @@ const SeriesDetails = () => {
                 Play
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              className="bg-[#1d1d1d] items-center justify-center rounded-md mx-[7px] w-[70px] h-[45px]"
-            >
-              <Ionicons name="add" size={24} color="#E53935" />
-            </TouchableOpacity>
+            <WatchlistButton
+              item={{ tmdb_id: series.id, type: "tv", title: series.title, poster: series.poster }}
+            />
           </View>
         </View>
 

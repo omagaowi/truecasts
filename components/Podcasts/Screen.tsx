@@ -1,8 +1,7 @@
 import {
+  Alert,
   Dimensions,
-  FlatList,
   Image,
-  ImageSourcePropType,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -10,7 +9,8 @@ import {
 } from "react-native";
 import { useRef } from "react";
 import { useRouter } from "expo-router";
-import { useLibraryStore } from "~/lib/libraryStore";
+import { Ionicons } from "@expo/vector-icons";
+import { useLibraryStore, WatchlistItem } from "~/lib/libraryStore";
 import { playFromHistory } from "~/lib/historyActions";
 import HistoryCard from "~/components/History/HistoryCard";
 import HistoryOptionsSheet, {
@@ -19,43 +19,6 @@ import HistoryOptionsSheet, {
 
 const CONTINUE_WATCHING_LIMIT = 10;
 const HISTORY_CARD_WIDTH = 120;
-
-type MediaItem = {
-  id: string;
-  title: string;
-  image: ImageSourcePropType;
-  type: "movie" | "tv";
-  season?: number;
-  episode?: number;
-  progress?: number; // 0-100
-};
-
-const watchlist: MediaItem[] = [
-  {
-    id: "w1",
-    title: "Dune",
-    image: require("../../assets/images/movie7.jpg"),
-    type: "movie",
-  },
-  {
-    id: "w2",
-    title: "The Avengers",
-    image: require("../../assets/images/movie5.jpg"),
-    type: "movie",
-  },
-  {
-    id: "w3",
-    title: "Interstellar",
-    image: require("../../assets/images/movie3.jpg"),
-    type: "movie",
-  },
-  {
-    id: "w4",
-    title: "The Dark Knight",
-    image: require("../../assets/images/movie2.jpg"),
-    type: "movie",
-  },
-];
 
 const SectionHeader = ({
   title,
@@ -86,23 +49,45 @@ const SectionHeader = ({
   </View>
 );
 
-const WatchlistCard = ({ item }: { item: MediaItem }) => {
+const WatchlistCard = ({ item }: { item: WatchlistItem }) => {
   const router = useRouter();
-  const { width } = Dimensions.get("window");
-  const cardWidth = (width - 48) / 2;
+  const cardWidth = (Dimensions.get("window").width - 48) / 2;
   const cardHeight = cardWidth * 1.5; // 2:3 aspect ratio (TMDB poster standard)
+
+  const confirmRemove = () =>
+    Alert.alert("Remove from watchlist?", item.title, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => useLibraryStore.getState().removeFromWatchlist(item.tmdb_id, item.type),
+      },
+    ]);
 
   return (
     <TouchableOpacity
       style={{ width: cardWidth, marginBottom: 24, marginHorizontal: 6 }}
-      onPress={() => router.navigate("/podcast/123")}
+      onPress={() =>
+        router.push(item.type === "movie" ? `/movie/${item.tmdb_id}` : `/series/${item.tmdb_id}`)
+      }
+      onLongPress={confirmRemove}
+      delayLongPress={350}
       activeOpacity={0.8}
     >
-      <Image
-        source={item.image}
-        style={{ width: cardWidth, height: cardHeight, borderRadius: 8 }}
-        resizeMode="cover"
-      />
+      {item.poster ? (
+        <Image
+          source={{ uri: item.poster }}
+          style={{ width: cardWidth, height: cardHeight, borderRadius: 8, backgroundColor: "#1d1d1d" }}
+          resizeMode="cover"
+        />
+      ) : (
+        <View
+          style={{ width: cardWidth, height: cardHeight, borderRadius: 8 }}
+          className="bg-[#1d1d1d] items-center justify-center"
+        >
+          <Text className="text-[#666] text-xs">No Image</Text>
+        </View>
+      )}
       <Text
         className="mt-2 text-primaryT text-base"
         numberOfLines={1}
@@ -115,9 +100,27 @@ const WatchlistCard = ({ item }: { item: MediaItem }) => {
   );
 };
 
+const EmptyLibrary = () => (
+  <View className="items-center justify-center py-24 px-6">
+    <View className="w-16 h-16 rounded-full bg-[#2a2a2a] items-center justify-center mb-4">
+      <Ionicons name="film-outline" size={32} color="#666" />
+    </View>
+    <Text className="text-[#888] text-base text-center mb-2" style={{ fontFamily: "Poppins_700Bold" }}>
+      Your library is empty
+    </Text>
+    <Text
+      className="text-[#666] text-sm text-center max-w-[260px]"
+      style={{ fontFamily: "Poppins_400Regular" }}
+    >
+      Search for a movie or show, then play it or tap + to add it to your watchlist.
+    </Text>
+  </View>
+);
+
 const MyMovies = () => {
   const router = useRouter();
   const history = useLibraryStore((s) => s.history);
+  const watchlist = useLibraryStore((s) => s.watchlist);
   const optionsRef = useRef<HistoryOptionsSheetRef>(null);
 
   return (
@@ -152,15 +155,18 @@ const MyMovies = () => {
         </View>
       )}
 
-      {/* Watchlist Section */}
-      <View>
-        <SectionHeader title="Watchlist" />
-        <View className="flex-row flex-wrap justify-center">
-          {watchlist.map((item) => (
-            <WatchlistCard key={item.id} item={item} />
-          ))}
+      {watchlist.length > 0 && (
+        <View className={history.length > 0 ? "" : "mt-2"}>
+          <SectionHeader title="Watchlist" />
+          <View className="flex-row flex-wrap">
+            {watchlist.map((item) => (
+              <WatchlistCard key={`${item.type}-${item.tmdb_id}`} item={item} />
+            ))}
+          </View>
         </View>
-      </View>
+      )}
+
+      {history.length === 0 && watchlist.length === 0 && <EmptyLibrary />}
       <HistoryOptionsSheet ref={optionsRef} />
     </ScrollView>
   );
