@@ -68,6 +68,8 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
   });
 
   const [showControls, setShowControls] = useState(true);
+  // Locked: only progress, times, play/pause (long press) and unlock stay usable
+  const [locked, setLocked] = useState(false);
   const [isSeeking, setIsSeeking] = useState(false);
   const hideControlsTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedAt = useRef(0);
@@ -88,7 +90,10 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
   }, [currentTime, isPlaying]);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      setLocked(false);
+      return;
+    }
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
     return () => {
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
@@ -144,7 +149,9 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
       visible={visible}
       animationType="fade"
       supportedOrientations={["portrait", "landscape"]}
-      onRequestClose={handleClose}
+      onRequestClose={() => {
+        if (!locked) handleClose();
+      }}
     >
       <StatusBar hidden />
       <View className="flex-1 bg-black">
@@ -184,6 +191,7 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
 
         {showControls && (
           <View className="absolute inset-0" pointerEvents="box-none">
+            {!locked && (
             <View className="flex-row items-center px-4 pt-12 pb-4 bg-black/50">
               <TouchableOpacity onPress={handleClose} hitSlop={16} className="p-2">
                 <Ionicons name="arrow-back" size={24} color="#fff" />
@@ -209,28 +217,46 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
               </TouchableOpacity>
             </View>
 
+            )}
+
             <View className="flex-1 flex-row justify-center items-center" pointerEvents="box-none">
-              <TouchableOpacity
-                onPress={() => player.seekBy(-SEEK_STEP_S)}
-                className="p-4 mx-6"
-                activeOpacity={0.7}
-              >
-                <Ionicons name="play-back" size={32} color="#fff" />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={togglePlayPause}
-                className="w-20 h-20 rounded-full bg-white/20 justify-center items-center"
-                activeOpacity={0.7}
-              >
-                <Ionicons name={isPlaying ? "pause" : "play"} size={40} color="#fff" />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => player.seekBy(SEEK_STEP_S)}
-                className="p-4 mx-6"
-                activeOpacity={0.7}
-              >
-                <Ionicons name="play-forward" size={32} color="#fff" />
-              </TouchableOpacity>
+              {!locked && (
+                <TouchableOpacity
+                  onPress={() => player.seekBy(-SEEK_STEP_S)}
+                  className="p-4 mx-6"
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="play-back" size={32} color="#fff" />
+                </TouchableOpacity>
+              )}
+              <View className="items-center">
+                <TouchableOpacity
+                  onPress={locked ? undefined : togglePlayPause}
+                  onLongPress={locked ? togglePlayPause : undefined}
+                  delayLongPress={500}
+                  className="w-20 h-20 rounded-full bg-white/20 justify-center items-center"
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name={isPlaying ? "pause" : "play"} size={40} color="#fff" />
+                </TouchableOpacity>
+                {locked && (
+                  <Text
+                    className="text-white/70 text-xs mt-2"
+                    style={{ fontFamily: "Poppins_400Regular" }}
+                  >
+                    Hold to {isPlaying ? "pause" : "play"}
+                  </Text>
+                )}
+              </View>
+              {!locked && (
+                <TouchableOpacity
+                  onPress={() => player.seekBy(SEEK_STEP_S)}
+                  className="p-4 mx-6"
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="play-forward" size={32} color="#fff" />
+                </TouchableOpacity>
+              )}
             </View>
 
             <View className="px-4 pb-10 pt-4 bg-black/50">
@@ -245,9 +271,10 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
                   value={duration > 0 ? position / duration : 0}
                   onSlidingStart={() => setIsSeeking(true)}
                   onSlidingComplete={handleSeek}
+                  disabled={locked}
                   minimumTrackTintColor="#E53935"
                   maximumTrackTintColor="#666"
-                  thumbTintColor="#E53935"
+                  thumbTintColor={locked ? "transparent" : "#E53935"}
                 />
                 <Text
                   className="text-white text-xs w-14 text-right"
@@ -255,6 +282,19 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
                 >
                   {formatTime(duration)}
                 </Text>
+              </View>
+              <View className="flex-row">
+                <TouchableOpacity
+                  onPress={() => setLocked((v) => !v)}
+                  hitSlop={12}
+                  className="flex-row items-center bg-white/15 rounded-md px-3 py-2"
+                  accessibilityLabel={locked ? "Unlock controls" : "Lock controls"}
+                >
+                  <Ionicons name={locked ? "lock-closed" : "lock-open-outline"} size={16} color="#fff" />
+                  <Text className="text-white text-xs ml-2" style={{ fontFamily: "Poppins_700Bold" }}>
+                    {locked ? "Unlock" : "Lock"}
+                  </Text>
+                </TouchableOpacity>
               </View>
             </View>
           </View>
