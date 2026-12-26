@@ -91,11 +91,22 @@ const VideoPlayer = ({
   const [isSeeking, setIsSeeking] = useState(false);
   const hideControlsTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedAt = useRef(0);
+  const resumeAppliedFor = useRef<string | null>(null);
   const nearEndFiredFor = useRef<string | null>(null);
 
   const position = currentTime * 1000;
   const duration = (player.duration || 0) * 1000;
   const isBuffering = status === "loading";
+
+  // Seeking before load can be reset by the player (local files especially), so apply it once ready
+  useEffect(() => {
+    if (status !== "readyToPlay" || !streamUrl || !media?.resumeFrom) return;
+    if (resumeAppliedFor.current === streamUrl) return;
+    resumeAppliedFor.current = streamUrl;
+    if (Math.abs(player.currentTime * 1000 - media.resumeFrom) > 3000) {
+      player.currentTime = media.resumeFrom / 1000;
+    }
+  }, [status, streamUrl, media?.resumeFrom]);
 
   const saveProgress = () => {
     if (!media || position < MIN_SAVE_POSITION_MS || duration <= 0) return;
