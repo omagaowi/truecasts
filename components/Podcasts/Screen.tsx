@@ -108,13 +108,17 @@ const SectionEmpty = ({
   title,
   message,
   onAction,
+  card = true,
 }: {
   icon: IconName;
   title: string;
   message: string;
   onAction: () => void;
+  card?: boolean;
 }) => (
-  <View className="items-center justify-center py-10 px-6 bg-[#141414] rounded-lg mx-1">
+  <View
+    className={`items-center justify-center py-10 px-6 mx-1 ${card ? "bg-[#141414] rounded-lg" : ""}`}
+  >
     <View className="w-14 h-14 rounded-full bg-[#2a2a2a] items-center justify-center mb-3">
       <Ionicons name={icon} size={28} color="#666" />
     </View>
@@ -145,6 +149,21 @@ const MyMovies = () => {
   const history = useLibraryStore((s) => s.history);
   const watchlist = useLibraryStore((s) => s.watchlist);
   const optionsRef = useRef<HistoryOptionsSheetRef>(null);
+
+  // Nothing watched or saved yet: one empty state instead of two empty sections
+  if (history.length === 0 && watchlist.length === 0) {
+    return (
+      <View className="flex-1 w-full justify-center pb-[100px]">
+        <SectionEmpty
+          card={false}
+          icon="film-outline"
+          title="Nothing here yet"
+          message="Movies and shows you watch or add to your watchlist will show up here."
+          onAction={() => router.push("/search")}
+        />
+      </View>
+    );
+  }
 
   return (
     <ScrollView
