@@ -1,7 +1,7 @@
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const PodcastsBar = () => {
+const PodcastsBar = ({ title = "My Movies & TV" }: { title?: string }) => {
   const insets = useSafeAreaInsets();
 
   return (
@@ -13,7 +13,7 @@ const PodcastsBar = () => {
         style={{ fontFamily: "Poppins_700Bold" }}
         className="font-bold text-[22px] text-primaryT"
       >
-        My Movies & TV
+        {title}
       </Text>
     </View>
   );

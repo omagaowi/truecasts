@@ -10,7 +10,7 @@ const INACTIVE = "#a1a1a1";
 const TABS = [
   { label: "Home", path: "/", Icon: HomeIcon },
   { label: "Search", path: "/search", Icon: Search },
-  { label: "Downloads", path: "/signup", Icon: Download },
+  { label: "Downloads", path: "/downloads", Icon: Download },
 ] as const;
 
 export default function BottomBar() {

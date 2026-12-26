@@ -117,6 +117,12 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="downloads"
+            options={{
+              header: () => <PodcastsBar title="Downloads" />,
+            }}
+          />
+          <Stack.Screen
             name="history"
             options={{
               header: () => <DetailsBar />,
