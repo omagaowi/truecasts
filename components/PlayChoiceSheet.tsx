@@ -7,22 +7,8 @@ import {
   BottomSheetModal,
   BottomSheetView,
 } from "@gorhom/bottom-sheet";
-import { getPendingChoice, playChoiceSheetRef } from "~/lib/playback";
+import { getPendingChoice, playChoiceSheetRef, playDownloadedItem } from "~/lib/playback";
 import { openQualitySheet } from "~/lib/qualitySheet";
-import { startLocalPlayback } from "./StreamManager";
-import { useLibraryStore } from "~/lib/libraryStore";
-import { EPISODE_RESUME_THRESHOLD, MOVIE_RESUME_THRESHOLD } from "~/lib/playTarget";
-
-// Episode taps don't carry a resume point, so fall back to the saved history position
-function savedResumePoint(tmdbId: number, season: number | null, episode: number | null) {
-  const entry = useLibraryStore
-    .getState()
-    .history.find((h) => h.tmdb_id === tmdbId && h.season === season && h.episode === episode);
-  if (!entry || entry.duration <= 0) return undefined;
-  const threshold = season === null ? MOVIE_RESUME_THRESHOLD : EPISODE_RESUME_THRESHOLD;
-  return entry.watch_timestamp / entry.duration < threshold ? entry.watch_timestamp : undefined;
-}
-
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 const Option = ({
@@ -63,24 +49,7 @@ const PlayChoiceSheet = () => {
 
   const playDownload = () => {
     playChoiceSheetRef.current?.dismiss();
-    if (!choice?.download.file_uri) return;
-    const { params, download } = choice;
-    const isEpisode = params.type === "episode";
-    const season = isEpisode ? params.season ?? null : null;
-    const episode = isEpisode ? params.episode ?? null : null;
-    startLocalPlayback(
-      download.file_uri!,
-      isEpisode ? `${params.title} S${params.season}E${params.episode}` : params.title,
-      {
-        tmdb_id: params.tmdbId,
-        title: params.title,
-        poster: params.poster,
-        season,
-        episode,
-        episodeTitle: params.episodeTitle ?? download.episode_title ?? undefined,
-        resumeFrom: params.resumeFrom ?? savedResumePoint(params.tmdbId, season, episode),
-      }
-    );
+    if (choice) playDownloadedItem(choice.params, choice.download);
   };
 
   const stream = () => {

@@ -1,10 +1,12 @@
 import { useState, useCallback, useEffect, useRef } from "react";
+import { ToastAndroid } from "react-native";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { useStream, EpisodeTarget } from "~/lib/useStream";
 import { TorrentOption } from "~/lib/qualitySheet";
 import { resolutionFloor, resolutionOf } from "~/lib/sources";
 import { EpisodeRef, getNeighbors, prepareEpisode } from "~/lib/episodes";
-import { downloadId, useDownloadsStore } from "~/lib/downloadsStore";
+import { downloadedNeighbors, downloadId, useDownloadsStore } from "~/lib/downloadsStore";
+import { isApiReachable } from "~/lib/connectivity";
 import StreamLoader from "./StreamLoader";
 import VideoPlayer, { PlaybackMedia } from "./VideoPlayer";
 
@@ -106,7 +108,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
 
   useEffect(() => {
     setNeighbors({ prev: null, next: null });
-    if (!media || media.season == null || media.episode == null) return;
+    if (!media || media.season == null || media.episode == null || media.fromDownloads) return;
     let cancelled = false;
     getNeighbors(media.tmdb_id, { season: media.season, episode: media.episode })
       .then((n) => {
@@ -123,7 +125,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   );
 
   const prepareNext = useCallback(() => {
-    if (!media || !neighbors.next) return;
+    if (!media || !neighbors.next || media.fromDownloads) return;
     const nextDownload = useDownloadsStore
       .getState()
       .items.find((d) => d.id === downloadId(media.tmdb_id, neighbors.next!.season, neighbors.next!.episode));
@@ -149,6 +151,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
           season: ref.season,
           episode: ref.episode,
           episodeTitle: downloaded.episode_title ?? undefined,
+          fromDownloads: media.fromDownloads,
         });
         return;
       }
@@ -174,6 +177,42 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       }
     },
     [media, floor, stream, handleStartStream, handleLocalPlayback]
+  );
+
+  // Re-render when downloads change so downloaded Prev/Next stay current
+  useDownloadsStore((s) => s.items);
+  const downloaded =
+    media && media.season != null && media.episode != null
+      ? downloadedNeighbors(media.tmdb_id, media.season, media.episode)
+      : { prev: null, next: null };
+  const toRef = (d: { season: number | null; episode: number | null } | null): EpisodeRef | null =>
+    d && d.season !== null && d.episode !== null ? { season: d.season, episode: d.episode } : null;
+
+  // From Downloads: always the nearest downloaded episode. Elsewhere: the real neighbour when
+  // the API is reachable (streamed if not downloaded), the nearest downloaded one when offline.
+  const goToEpisode = useCallback(
+    async (direction: "prev" | "next") => {
+      if (!media) return;
+      const downloadedRef = toRef(downloaded[direction]);
+      if (media.fromDownloads) {
+        if (downloadedRef) playEpisode(downloadedRef);
+        return;
+      }
+      if (await isApiReachable()) {
+        const ref = neighbors[direction] ?? downloadedRef;
+        if (ref) playEpisode(ref);
+        return;
+      }
+      if (downloadedRef) {
+        playEpisode(downloadedRef);
+      } else {
+        ToastAndroid.show(
+          `You're offline and no ${direction === "next" ? "later" : "earlier"} episode is downloaded`,
+          ToastAndroid.LONG
+        );
+      }
+    },
+    [media, downloaded.prev, downloaded.next, neighbors, playEpisode]
   );
 
   const handleClose = useCallback(() => {
@@ -215,10 +254,14 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
         streamUrl={localUrl ?? stream.streamUrl}
         title={title}
         media={media}
-        hasPrev={isEpisode && !!neighbors.prev}
-        hasNext={isEpisode && !!neighbors.next}
-        onPrev={() => neighbors.prev && playEpisode(neighbors.prev)}
-        onNext={() => neighbors.next && playEpisode(neighbors.next)}
+        hasPrev={
+          isEpisode && (media?.fromDownloads ? !!downloaded.prev : !!(neighbors.prev || downloaded.prev))
+        }
+        hasNext={
+          isEpisode && (media?.fromDownloads ? !!downloaded.next : !!(neighbors.next || downloaded.next))
+        }
+        onPrev={() => goToEpisode("prev")}
+        onNext={() => goToEpisode("next")}
         onNearEnd={prepareNext}
         onClose={handleClose}
       />

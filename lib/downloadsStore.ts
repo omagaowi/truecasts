@@ -143,3 +143,28 @@ export function downloadStatusText(item: DownloadItem): string {
       return `Downloaded • ${formatBytes(item.bytes_total)}`;
   }
 }
+
+// Nearest completed downloads before/after an episode, skipping gaps and crossing seasons
+export function downloadedNeighbors(
+  tmdbId: number,
+  season: number,
+  episode: number
+): { prev: DownloadItem | null; next: DownloadItem | null } {
+  const order = (d: DownloadItem) => d.season! * 10000 + d.episode!;
+  const current = season * 10000 + episode;
+  const done = useDownloadsStore
+    .getState()
+    .items.filter(
+      (d) =>
+        d.tmdb_id === tmdbId &&
+        d.status === "completed" &&
+        d.file_uri &&
+        d.season !== null &&
+        d.episode !== null
+    )
+    .sort((a, b) => order(a) - order(b));
+  return {
+    prev: [...done].reverse().find((d) => order(d) < current) ?? null,
+    next: done.find((d) => order(d) > current) ?? null,
+  };
+}

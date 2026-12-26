@@ -205,7 +205,8 @@ const CastSection = ({ movieId }: { movieId: string }) => {
 };
 
 const MovieDetails = () => {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, downloads } = useLocalSearchParams<{ id: string; downloads?: string }>();
+  const downloadsMode = downloads === "1";
   const [offline, setOffline] = useState(false);
   const resume = useMovieResume(Number(id));
   const progress = useProgress(Number(id), null, null);
@@ -364,7 +365,7 @@ const MovieDetails = () => {
                 poster: movie.poster,
                 resumeFrom: resume?.resumeFrom,
                 resumeFraction: resume?.resumeFraction,
-              })
+              }, { fromDownloads: downloadsMode })
             }
           >
             <Ionicons name="play" size={20} color="#fff" />

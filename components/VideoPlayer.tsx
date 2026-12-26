@@ -20,6 +20,8 @@ export type PlaybackMedia = Omit<HistoryInput, "watch_timestamp" | "duration" | 
   resumeFrom?: number;
   resumeFraction?: number;
   episodeTitle?: string;
+  // Started from the Downloads screen: Prev/Next stay within downloaded episodes
+  fromDownloads?: boolean;
 };
 
 interface VideoPlayerProps {
@@ -111,7 +113,13 @@ const VideoPlayer = ({
   const saveProgress = () => {
     if (!media || position < MIN_SAVE_POSITION_MS || duration <= 0) return;
     lastSavedAt.current = Date.now();
-    const { resumeFrom: _from, resumeFraction: _fraction, episodeTitle: _name, ...entry } = media;
+    const {
+      resumeFrom: _from,
+      resumeFraction: _fraction,
+      episodeTitle: _name,
+      fromDownloads: _fromDownloads,
+      ...entry
+    } = media;
     useLibraryStore.getState().saveProgress({
       ...entry,
       episode_title: media.episodeTitle ?? null,

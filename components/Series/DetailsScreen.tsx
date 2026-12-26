@@ -375,7 +375,7 @@ const SeriesDetails = () => {
                   episodeTitle: target.episodeTitle,
                   resumeFrom: target.resumeFrom,
                   resumeFraction: target.resumeFraction,
-                });
+                }, { fromDownloads: downloadsMode });
               }}
             >
               <Ionicons name="play" size={20} color="#fff" />
@@ -432,7 +432,7 @@ const SeriesDetails = () => {
                 season: season.season_number,
                 episode: ep.episode_number,
                 episodeTitle: ep.name,
-              })
+              }, { fromDownloads: downloadsMode })
             }
           >
             <View className="flex-row items-center">

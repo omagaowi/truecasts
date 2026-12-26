@@ -1,4 +1,4 @@
-const API_BASE_URL = "https://truestream-api.fly.dev/api/v1";
+export const API_BASE_URL = "https://truestream-api.fly.dev/api/v1";
 console.log("[API] Base URL:", API_BASE_URL);
 
 export interface PopularItem {
