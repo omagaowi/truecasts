@@ -1,36 +1,6 @@
-import { Alert, ToastAndroid } from "react-native";
+import { ToastAndroid } from "react-native";
 import { DownloadInput, useDownloadsStore } from "./downloadsStore";
-import { pickFile, requestDownloadPermissions, runQueue } from "./downloadQueue";
-import { addTorrent, getAudioInfo, selectFile } from "./api";
-
-// Downloads play offline on the phone's own decoders, so audio conversion can't help there:
-// check the picked source first and warn if it would play without sound
-export async function startDownloadChecked(input: DownloadInput) {
-  if (!input.magnet) return startDownload(input);
-  ToastAndroid.show("Checking source…", ToastAndroid.SHORT);
-  let unsupported: string | null = null;
-  try {
-    const torrent = await addTorrent(input.magnet);
-    const file = pickFile(torrent.videoFiles, input);
-    if (file) {
-      await selectFile(torrent.infoHash, file.index);
-      const audio = await getAudioInfo(torrent.infoHash, file.index);
-      if (!audio.supported) unsupported = audio.labels.join(", ") || "this audio format";
-    }
-  } catch {
-    // If the check fails, don't block the download
-  }
-  if (!unsupported) return startDownload(input);
-
-  Alert.alert(
-    "No sound offline",
-    `This source's audio (${unsupported}) won't play on this phone when downloaded. Streaming it works, or pick another source to download.`,
-    [
-      { text: "Cancel", style: "cancel" },
-      { text: "Download anyway", onPress: () => startDownload(input) },
-    ]
-  );
-}
+import { requestDownloadPermissions, runQueue } from "./downloadQueue";
 
 export async function startDownload(input: DownloadInput) {
   await requestDownloadPermissions();

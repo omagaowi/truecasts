@@ -332,6 +332,10 @@ export function getAudioInfo(infoHash: string, fileIndex: number) {
   return getJson<AudioInfo>(`${API_BASE_URL}/streaming/stream/${infoHash}/audio/${fileIndex}`);
 }
 
+export function getKnownAudio() {
+  return getJson<Record<string, AudioInfo>>(`${API_BASE_URL}/streaming/audio-known`);
+}
+
 export function getDuration(infoHash: string, fileIndex: number) {
   return getJson<{ duration: number }>(
     `${API_BASE_URL}/streaming/stream/${infoHash}/duration/${fileIndex}`
