@@ -58,6 +58,8 @@ const MAX_RECONNECTS = 3;
 const RECONNECT_RESET_MS = 60 * 1000;
 // VLC reports a stop (not an end) when a file finishes; within this much of the end it counts as ended
 const VLC_END_SLACK_MS = 5000;
+// Time updates closer together than this are dropped (expo-video reports every 500 ms too)
+const VLC_TIME_STEP_MS = 500;
 // Stable references: changing these props makes the VLC view recreate its player
 const VLC_HTTP_OPTIONS = ["--network-caching=5000"];
 const VLC_FILE_OPTIONS = ["--file-caching=1000"];
@@ -170,13 +172,19 @@ const VideoPlayer = ({
     vlcState.source === vlcSource
       ? vlcState
       : { source: vlcSource, status: "loading" as const, error: null, playing: false, buffering: true, timeMs: vlcStartMs, lengthMs: vlcState.lengthMs };
+  // VLC fires time/buffering events many times a second; returning the same state object for
+  // no-op updates skips the re-render (re-rendering on each one pegged the CPU and froze the UI)
   const updateVlc = (patch: Partial<typeof vlcState>) =>
-    setVlcState((prev) => ({
-      ...(prev.source === vlcSource
-        ? prev
-        : { source: vlcSource, status: "loading" as const, error: null, playing: false, buffering: true, timeMs: vlcStartMs, lengthMs: prev.lengthMs }),
-      ...patch,
-    }));
+    setVlcState((prev) => {
+      const base =
+        prev.source === vlcSource
+          ? prev
+          : { source: vlcSource, status: "loading" as const, error: null, playing: false, buffering: true, timeMs: vlcStartMs, lengthMs: prev.lengthMs };
+      const changed = (Object.keys(patch) as (keyof typeof vlcState)[]).some(
+        (k) => base[k] !== patch[k]
+      );
+      return changed || base !== prev ? { ...base, ...patch } : prev;
+    });
   const vlcErrored = useRef(false);
   const vlcPendingSeekMs = useRef<number | null>(null);
   useEffect(() => {
@@ -446,7 +454,9 @@ const VideoPlayer = ({
               onStopped={onVlcStopped}
               onBuffering={({ progress }) => updateVlc({ buffering: progress < 100 })}
               onEncounteredError={({ message }) => onVlcError(message)}
-              onTimeChanged={({ value }) => updateVlc({ timeMs: value })}
+              onTimeChanged={({ value }) => {
+                if (Math.abs(value - vlc.timeMs) >= VLC_TIME_STEP_MS) updateVlc({ timeMs: value });
+              }}
               onFirstPlay={({ length }) => {
                 if (length > 0) updateVlc({ lengthMs: length });
               }}

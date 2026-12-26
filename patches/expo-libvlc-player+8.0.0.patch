@@ -1,0 +1,63 @@
+diff --git a/node_modules/expo-libvlc-player/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerView.kt b/node_modules/expo-libvlc-player/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerView.kt
+index 63828cb..c8b1f34 100644
+--- a/node_modules/expo-libvlc-player/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerView.kt
++++ b/node_modules/expo-libvlc-player/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerView.kt
+@@ -178,7 +178,9 @@ class LibVlcPlayerView(
+             MediaPlayerManager.pictureInPictureManager.setupPipView(this)
+         }
+ 
+-        libVLC = LibVLC(context)
++        // TrueStream patch: the AudioTrack output failed to open for Dolby Digital Plus 5.1 on this
++        // phone ("too low audio sample frequency (0)"); OpenSL ES takes decoded PCM and works
++        libVLC = LibVLC(context, arrayListOf("--aout=opensles", "--audio-time-stretch"))
+         setDialogCallbacks(libVLC!!)
+ 
+         mediaPlayer = MediaPlayer(libVLC!!)
+@@ -210,12 +212,26 @@ class LibVlcPlayerView(
+         addPlayerLayout(playerLayout)
+     }
+ 
++    // TrueStream patch: stopping/releasing libVLC joins its input thread, which can sit blocked on a
++    // slow HTTP read for many seconds. Doing that on the UI thread froze the app (ANR), so views are
++    // detached here and the native release runs on a background thread (player before LibVLC).
+     fun destroyPlayer() {
+-        libVLC?.release()
+-        libVLC = null
+-        mediaPlayer?.release()
++        val player = mediaPlayer
++        val vlc = libVLC
+         mediaPlayer = null
++        libVLC = null
++        player?.setEventListener(null)
++        try {
++            if (player?.getVLCVout()?.areViewsAttached() == true) player.detachViews()
++        } catch (_: Throwable) {}
+         removeAllViews()
++        if (player != null || vlc != null) {
++            Thread {
++                try { player?.stop() } catch (_: Throwable) {}
++                try { player?.release() } catch (_: Throwable) {}
++                try { vlc?.release() } catch (_: Throwable) {}
++            }.start()
++        }
+     }
+ 
+     fun selectTrack(
+@@ -769,14 +785,15 @@ fun LibVlcPlayerView.setPlayerListener(mediaPlayer: MediaPlayer?) {
+                         MediaPlayerManager.pictureInPictureManager.setPipActions()
+                     }
+ 
++                    // TrueStream patch: stop() blocks until the input thread exits; keep it off the UI thread
+                     Event.EndReached -> {
+-                        player.stop()
++                        Thread { try { player.stop() } catch (_: Throwable) {} }.start()
+                     }
+ 
+                     Event.EncounteredError -> {
+                         onEncounteredError(mapOf("message" to "Player encountered an error"))
+ 
+-                        player.stop()
++                        Thread { try { player.stop() } catch (_: Throwable) {} }.start()
+                     }
+ 
+                     Event.TimeChanged -> {
