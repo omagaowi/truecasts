@@ -9,10 +9,10 @@ import {
 import { PermissionsAndroid, Platform } from "react-native";
 import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system/legacy";
-import { addTorrent, getStreamUrl, selectFile, VideoFile } from "./api";
+import { addTorrent, getAudioInfo, getStreamUrl, selectFile, VideoFile } from "./api";
 import { DownloadItem, useDownloadsStore } from "./downloadsStore";
 import { matchesEpisode } from "./useStream";
-import { loadSources, pickEfficientSource, resolutionFloor } from "./sources";
+import { loadSources, rankEfficientSources, resolutionFloor } from "./sources";
 
 const ALBUM_NAME = "Truestream";
 const PROGRESS_SAVE_INTERVAL_MS = 1000;
@@ -47,26 +47,51 @@ function pickFile(files: VideoFile[], item: DownloadItem): VideoFile | null {
   return pool.reduce<VideoFile | null>((a, f) => (!a || f.size > a.size ? f : a), null);
 }
 
-// Loads the torrent on the server and asks it to fetch the whole file
-async function resolveMagnet(item: DownloadItem): Promise<string> {
-  if (item.magnet) return item.magnet;
+// How many auto-pick candidates to audio-check before settling for the best one
+const AUDIO_CHECK_CANDIDATES = 3;
+
+async function loadFile(magnet: string, item: DownloadItem) {
+  const torrent = await addTorrent(magnet);
+  const file = pickFile(torrent.videoFiles, item);
+  if (!file) throw new Error("No video file found in this source.");
+  return { infoHash: torrent.infoHash, file };
+}
+
+// Season downloads have no source yet: pick one, skipping sources whose audio the phone can't play
+async function autoPickSource(item: DownloadItem) {
   const torrents = await loadSources(
     item.season !== null && item.episode !== null
       ? { type: "episode", tmdbId: item.tmdb_id, season: item.season, episode: item.episode }
       : { type: "movie", tmdbId: item.tmdb_id }
   );
-  const option = pickEfficientSource(torrents, resolutionFloor(null));
-  if (!option) throw new Error("No sources found.");
-  store().update(item.id, { magnet: option.magnet });
-  return option.magnet;
+  const ranked = rankEfficientSources(torrents, resolutionFloor(null));
+  if (ranked.length === 0) throw new Error("No sources found.");
+
+  for (const option of ranked.slice(0, AUDIO_CHECK_CANDIDATES)) {
+    try {
+      const loaded = await loadFile(option.magnet, item);
+      await selectFile(loaded.infoHash, loaded.file.index);
+      const audio = await getAudioInfo(loaded.infoHash, loaded.file.index).catch(() => null);
+      if (!audio || audio.supported) return { magnet: option.magnet, ...loaded };
+    } catch {
+      // Try the next candidate
+    }
+  }
+  return { magnet: ranked[0].magnet, ...(await loadFile(ranked[0].magnet, item)) };
 }
 
+// Loads the torrent on the server and asks it to fetch the whole file
 async function prepareOnServer(item: DownloadItem) {
-  const torrent = await addTorrent(await resolveMagnet(item));
-  const file = pickFile(torrent.videoFiles, item);
-  if (!file) throw new Error("No video file found in this source.");
-  await selectFile(torrent.infoHash, file.index, 0, true);
-  return { infoHash: torrent.infoHash, file };
+  let loaded: { infoHash: string; file: VideoFile };
+  if (item.magnet) {
+    loaded = await loadFile(item.magnet, item);
+  } else {
+    const picked = await autoPickSource(item);
+    store().update(item.id, { magnet: picked.magnet });
+    loaded = { infoHash: picked.infoHash, file: picked.file };
+  }
+  await selectFile(loaded.infoHash, loaded.file.index, 0, true);
+  return loaded;
 }
 
 async function saveToMovies(location: string): Promise<string> {

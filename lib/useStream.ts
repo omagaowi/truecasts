@@ -3,6 +3,7 @@ import {
   addTorrent,
   selectFile,
   getRangeProgress,
+  getAudioInfo,
   getStreamUrl,
   getTorrentStatus,
   VideoFile,
@@ -117,6 +118,15 @@ export function useStream() {
         await sleep(POLL_INTERVAL_MS);
       }
 
+      // Catch audio phones can't decode (e.g. Dolby Digital Plus) before playing silently
+      let audioWarning: string | null = null;
+      try {
+        const audio = await getAudioInfo(torrent.infoHash, file.index);
+        if (!audio.supported) audioWarning = audio.labels.join(", ") || "this audio format";
+      } catch {
+        // Probe failures shouldn't block playback
+      }
+
       const streamUrl = getStreamUrl(torrent.infoHash, file.index);
       setState({
         status: "ready",
@@ -126,7 +136,7 @@ export function useStream() {
         fileName: file.name,
         fileSize: file.sizeFormatted,
       });
-      return streamUrl;
+      return { streamUrl, audioWarning };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to start stream";
       setState({ ...initialState, status: "error", message });

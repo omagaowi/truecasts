@@ -99,12 +99,12 @@ export function resolutionFloor(currentResolution: number | null): number {
 }
 
 // Prefers green, playable sources at the lowest resolution at or above the floor, then the smallest file
-export function pickEfficientSource(
-  torrents: TorrentResult[],
-  floor: number
-): TorrentOption | null {
+export function pickEfficientSource(torrents: TorrentResult[], floor: number): TorrentOption | null {
+  return rankEfficientSources(torrents, floor)[0] ?? null;
+}
+
+export function rankEfficientSources(torrents: TorrentResult[], floor: number): TorrentOption[] {
   const options = torrents.map(toOption);
-  if (options.length === 0) return null;
 
   const score = (o: TorrentOption) => {
     const res = resolutionOf(`${o.title} ${o.quality}`);
@@ -134,5 +134,6 @@ export function pickEfficientSource(
         a.s.res - b.s.res ||
         a.s.size - b.s.size ||
         b.s.seeders - a.s.seeders
-    )[0].o;
+    )
+    .map((x) => x.o);
 }

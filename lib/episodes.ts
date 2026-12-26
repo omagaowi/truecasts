@@ -1,6 +1,6 @@
-import { addTorrent, fetchSeason, fetchTV, selectFile, VideoFile } from "./api";
+import { addTorrent, fetchSeason, fetchTV, getAudioInfo, selectFile, VideoFile } from "./api";
 import { TorrentOption } from "./qualitySheet";
-import { loadSources, pickEfficientSource } from "./sources";
+import { loadSources, rankEfficientSources } from "./sources";
 import { matchesEpisode } from "./useStream";
 
 export interface EpisodeRef {
@@ -21,6 +21,9 @@ interface SeasonInfo {
 const seasonsCache = new Map<number, Promise<SeasonInfo[]>>();
 const episodeNamesCache = new Map<string, Promise<Map<number, string>>>();
 const prepared = new Map<string, Promise<PreparedEpisode>>();
+
+// How many top-ranked sources to load and audio-check before settling for the best one
+const AUDIO_CHECK_CANDIDATES = 3;
 
 const episodeKey = (tmdbId: number, { season, episode }: EpisodeRef) =>
   `${tmdbId}:${season}:${episode}`;
@@ -103,17 +106,23 @@ export function prepareEpisode(
       loadSources({ type: "episode", tmdbId, season: ref.season, episode: ref.episode }),
       getEpisodeTitle(tmdbId, ref),
     ]);
-    const option = pickEfficientSource(torrents, floor);
-    if (!option) throw new Error("No sources found for the next episode.");
+    const ranked = rankEfficientSources(torrents, floor);
+    if (ranked.length === 0) throw new Error("No sources found for the next episode.");
 
-    try {
-      const torrent = await addTorrent(option.magnet);
-      const file = pickEpisodeFile(torrent.videoFiles, ref);
-      if (file) await selectFile(torrent.infoHash, file.index);
-    } catch {
-      // Warm-up is best effort; playback will retry these steps
+    // Skip sources whose audio the phone can't play; fall back to the top pick if none can
+    for (const option of ranked.slice(0, AUDIO_CHECK_CANDIDATES)) {
+      try {
+        const torrent = await addTorrent(option.magnet);
+        const file = pickEpisodeFile(torrent.videoFiles, ref);
+        if (!file) continue;
+        await selectFile(torrent.infoHash, file.index);
+        const audio = await getAudioInfo(torrent.infoHash, file.index).catch(() => null);
+        if (!audio || audio.supported) return { option, episodeTitle };
+      } catch {
+        // Try the next candidate
+      }
     }
-    return { option, episodeTitle };
+    return { option: ranked[0], episodeTitle };
   })();
 
   task.catch(() => prepared.delete(key));

@@ -1,8 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { ToastAndroid } from "react-native";
+import { Linking, ToastAndroid } from "react-native";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { useStream, EpisodeTarget } from "~/lib/useStream";
-import { TorrentOption } from "~/lib/qualitySheet";
+import { openQualitySheet, TorrentOption } from "~/lib/qualitySheet";
 import { resolutionFloor, resolutionOf } from "~/lib/sources";
 import { EpisodeRef, getNeighbors, prepareEpisode } from "~/lib/episodes";
 import { downloadedNeighbors, downloadId, useDownloadsStore } from "~/lib/downloadsStore";
@@ -50,6 +50,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   });
   const [episodeError, setEpisodeError] = useState<string | null>(null);
   const [localUrl, setLocalUrl] = useState<string | null>(null);
+  const [audioWarning, setAudioWarning] = useState<string | null>(null);
   const lastEpisodeRequest = useRef<EpisodeRef | null>(null);
 
   const handleStartStream = useCallback(
@@ -65,12 +66,22 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       setCurrentTarget(target);
       setMedia(nextMedia);
       setEpisodeError(null);
+      setAudioWarning(null);
       setShowLoader(true);
       setShowPlayer(false);
       onStreamStart?.();
 
       try {
-        await stream.startStream(option.magnet, target, nextMedia?.resumeFraction);
+        const { audioWarning: warning } = await stream.startStream(
+          option.magnet,
+          target,
+          nextMedia?.resumeFraction
+        );
+        // Keep the loader up and let the user choose instead of playing silently
+        if (warning) {
+          setAudioWarning(warning);
+          return;
+        }
         setShowLoader(false);
         setShowPlayer(true);
       } catch {
@@ -215,11 +226,40 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
     [media, downloaded.prev, downloaded.next, neighbors, playEpisode]
   );
 
+  const pickAnotherSource = () => {
+    const current = media;
+    handleClose();
+    if (!current) return;
+    const isEp = current.season != null && current.episode != null;
+    openQualitySheet({
+      title: current.title,
+      type: isEp ? "episode" : "movie",
+      tmdbId: current.tmdb_id,
+      poster: current.poster,
+      season: current.season ?? undefined,
+      episode: current.episode ?? undefined,
+      episodeTitle: current.episodeTitle,
+      resumeFrom: current.resumeFrom,
+      resumeFraction: current.resumeFraction,
+    });
+  };
+
+  const playWithoutSound = () => {
+    setAudioWarning(null);
+    setShowLoader(false);
+    setShowPlayer(true);
+  };
+
+  const openWarnedInVlc = () => {
+    if (stream.streamUrl) Linking.openURL(`vlc://${stream.streamUrl}`).catch(() => {});
+  };
+
   const handleClose = useCallback(() => {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
     setShowLoader(false);
     setShowPlayer(false);
     setEpisodeError(null);
+    setAudioWarning(null);
     stream.reset();
     setCurrentOption(null);
     setLocalUrl(null);
@@ -248,6 +288,10 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
         isError={isError}
         onClose={handleClose}
         onRetry={isError ? handleRetry : undefined}
+        audioWarning={audioWarning}
+        onPickAnother={pickAnotherSource}
+        onOpenVlc={openWarnedInVlc}
+        onPlayAnyway={playWithoutSound}
       />
       <VideoPlayer
         visible={showPlayer}
