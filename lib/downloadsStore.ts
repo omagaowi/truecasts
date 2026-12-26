@@ -117,3 +117,29 @@ export const useDownloadsStore = create<DownloadsState>()(
 
 export const useDownload = (id: string) =>
   useDownloadsStore((s) => s.items.find((d) => d.id === id));
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+  return `${Math.round(bytes / 1024 ** 2)} MB`;
+}
+
+export function downloadStatusText(item: DownloadItem): string {
+  const pct =
+    item.bytes_total > 0 ? Math.floor((item.bytes_downloaded / item.bytes_total) * 100) : 0;
+  switch (item.status) {
+    case "queued":
+      return "Queued";
+    case "preparing":
+      return "Preparing…";
+    case "downloading":
+      return item.bytes_total > 0
+        ? `Downloading • ${pct}% • ${formatBytes(item.bytes_downloaded)} / ${formatBytes(item.bytes_total)}`
+        : "Downloading…";
+    case "paused":
+      return `Paused • ${pct}%`;
+    case "failed":
+      return "Failed • tap to retry";
+    case "completed":
+      return `Downloaded • ${formatBytes(item.bytes_total)}`;
+  }
+}

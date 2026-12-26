@@ -28,7 +28,8 @@ import WatchProgressBar from "~/components/WatchProgressBar";
 import { prefetchBestSource } from "~/lib/sources";
 import { Block, DetailsSkeleton, usePulse } from "~/components/Movie/DetailsScreen";
 import DetailsBar, { DownloadIndicator } from "~/components/Podcasts/DetailsBar";
-import { downloadId, DownloadItem, useDownloadsStore } from "~/lib/downloadsStore";
+import { DownloadItem, downloadStatusText, useDownloadsStore } from "~/lib/downloadsStore";
+import { retryDownload } from "~/lib/downloadQueue";
 import { downloadSeason } from "~/lib/downloadActions";
 
 const { width, height } = Dimensions.get("window");
@@ -64,21 +65,13 @@ const EpisodeDownloadIcon = ({
   download?: DownloadItem;
   onPress: () => void;
 }) => {
-  const pct =
-    download && download.bytes_total > 0
-      ? Math.floor((download.bytes_downloaded / download.bytes_total) * 100)
-      : 0;
   return (
     <TouchableOpacity activeOpacity={0.7} className="p-2 ml-2 items-center" hitSlop={8} onPress={onPress}>
       {!download ? (
         <Download size={20} color="#E53935" />
       ) : download.status === "completed" ? (
         <Ionicons name="checkmark-circle" size={22} color="#E53935" />
-      ) : download.status === "downloading" ? (
-        <Text className="text-[#E53935] text-xs" style={{ fontFamily: "Poppins_700Bold" }}>
-          {pct}%
-        </Text>
-      ) : download.status === "preparing" ? (
+      ) : download.status === "downloading" || download.status === "preparing" ? (
         <ActivityIndicator size="small" color="#E53935" />
       ) : download.status === "failed" ? (
         <Ionicons name="alert-circle-outline" size={22} color="#F44336" />
@@ -185,11 +178,14 @@ const SeriesDetails = () => {
   const seasonDownloads = season
     ? episodes.map((ep) => episodeDownloads.get(`${season.season_number}:${ep.episode_number}`))
     : [];
-  const seasonDownloadState: DownloadIndicator =
-    episodes.length > 0 && seasonDownloads.every((d) => d?.status === "completed")
-      ? "done"
-      : seasonDownloads.some((d) => d && d.status !== "completed")
-        ? "active"
+  const seasonDownloadState: DownloadIndicator = seasonDownloads.some(
+    (d) => d?.status === "downloading" || d?.status === "preparing"
+  )
+    ? "downloading"
+    : seasonDownloads.some((d) => d?.status === "queued" || d?.status === "paused")
+      ? "queued"
+      : episodes.length > 0 && seasonDownloads.every((d) => d?.status === "completed")
+        ? "done"
         : "none";
 
   const episodeDetails = (ep: Episode) => ({
@@ -217,6 +213,10 @@ const SeriesDetails = () => {
   const handleEpisodeDownload = (ep: Episode) => {
     if (!season) return;
     const existing = episodeDownloads.get(`${season.season_number}:${ep.episode_number}`);
+    if (existing?.status === "failed") {
+      retryDownload(existing.id);
+      return;
+    }
     if (existing) {
       ToastAndroid.show(
         existing.status === "completed" ? "Already downloaded" : "Already in downloads",
@@ -386,6 +386,20 @@ const SeriesDetails = () => {
                     {ep.runtime}m
                   </Text>
                 )}
+                {(() => {
+                  const d = season
+                    ? episodeDownloads.get(`${season.season_number}:${ep.episode_number}`)
+                    : undefined;
+                  return d ? (
+                    <Text
+                      className={`text-xs mt-1 ${d.status === "failed" ? "text-[#F44336]" : "text-[#E53935]"}`}
+                      style={{ fontFamily: "Poppins_400Regular" }}
+                      numberOfLines={1}
+                    >
+                      {downloadStatusText(d)}
+                    </Text>
+                  ) : null;
+                })()}
               </View>
               <EpisodeDownloadIcon
                 download={season ? episodeDownloads.get(`${season.season_number}:${ep.episode_number}`) : undefined}

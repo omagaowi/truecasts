@@ -29,7 +29,8 @@ import { useMovieResume } from "~/lib/playTarget";
 import { useProgress } from "~/lib/libraryStore";
 import WatchProgressBar from "~/components/WatchProgressBar";
 import DetailsBar, { DownloadIndicator } from "~/components/Podcasts/DetailsBar";
-import { downloadId, useDownload } from "~/lib/downloadsStore";
+import { downloadId, downloadStatusText, useDownload } from "~/lib/downloadsStore";
+import { retryDownload } from "~/lib/downloadQueue";
 
 const { width } = Dimensions.get("window");
 const POSTER_WIDTH = Math.min(width * 0.55, 220);
@@ -211,7 +212,11 @@ const MovieDetails = () => {
     ? "none"
     : download.status === "completed"
       ? "done"
-      : "active";
+      : download.status === "downloading" || download.status === "preparing"
+        ? "downloading"
+        : download.status === "failed"
+          ? "none"
+          : "queued";
   const [movie, setMovie] = useState<Movie | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -244,6 +249,10 @@ const MovieDetails = () => {
   }
 
   const handleDownload = () => {
+    if (download?.status === "failed") {
+      retryDownload(download.id);
+      return;
+    }
     if (download) {
       ToastAndroid.show(
         download.status === "completed" ? "Already downloaded" : "Already in downloads",
@@ -312,6 +321,14 @@ const MovieDetails = () => {
         >
           {[movie.year, movie.genres.join(", ")].filter(Boolean).join(" • ")}
         </Text>
+        {download && (
+          <Text
+            className={`text-xs mt-1 text-center ${download.status === "failed" ? "text-[#F44336]" : "text-[#E53935]"}`}
+            style={{ fontFamily: "Poppins_400Regular" }}
+          >
+            {downloadStatusText(download)}
+          </Text>
+        )}
 
         <View className="flex-row mt-6">
           <TouchableOpacity
