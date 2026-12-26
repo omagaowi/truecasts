@@ -337,6 +337,7 @@ const VideoPlayer = ({
     const nearEnd = vlc.lengthMs > 0 && vlc.timeMs >= vlc.lengthMs - VLC_END_SLACK_MS;
     if (nearEnd || !isRemote) {
       updateVlc({ playing: false, buffering: false });
+      handleEndedRef.current();
       return;
     }
     // A remote stream stopping mid-way means the connection dropped: treat it as an error
@@ -348,7 +349,7 @@ const VideoPlayer = ({
     updateVlc({ status: "error", error: message || "VLC couldn't play this video.", playing: false });
   };
 
-  const saveProgress = () => {
+  const saveProgress = (finished = false) => {
     if (!media || position < MIN_SAVE_POSITION_MS || duration <= 0) return;
     lastSavedAt.current = Date.now();
     const {
@@ -361,7 +362,7 @@ const VideoPlayer = ({
     useLibraryStore.getState().saveProgress({
       ...entry,
       episode_title: media.episodeTitle ?? null,
-      watch_timestamp: position,
+      watch_timestamp: finished ? duration : position,
       duration,
     });
   };
@@ -379,17 +380,33 @@ const VideoPlayer = ({
     }
   }, [position, duration, streamUrl, onNearEnd]);
 
-  const goToEpisode = (go?: () => void) => {
+  const goToEpisode = (go?: () => void, finished = false) => {
     if (!go) return;
-    saveProgress();
+    saveProgress(finished);
     pause();
     go();
   };
+
+  // End of the video: mark it watched and move on to the next episode when there is one.
+  // Kept in a ref because the native end listener is registered once per player.
+  const endedFor = useRef<string | null>(null);
+  const handleEndedRef = useRef(() => {});
+  handleEndedRef.current = () => {
+    if (!streamUrl || endedFor.current === streamUrl) return;
+    endedFor.current = streamUrl;
+    if (hasNext && onNext) goToEpisode(onNext, true);
+    else saveProgress(true);
+  };
+  useEffect(() => {
+    const sub = player.addListener("playToEnd", () => handleEndedRef.current());
+    return () => sub.remove();
+  }, [player]);
 
   useEffect(() => {
     if (!visible) {
       reconnects.current = { count: 0, lastAt: 0 };
       pendingSeekMs.current = null;
+      endedFor.current = null;
       setLocked(false);
       setConvertedSeek(null);
       setVlcStart(null);
