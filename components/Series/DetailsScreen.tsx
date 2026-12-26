@@ -14,6 +14,8 @@ import ErrorState from "~/components/ErrorState";
 import { openQualitySheet } from "~/lib/qualitySheet";
 import WatchlistButton from "~/components/WatchlistButton";
 import { useSeriesTarget } from "~/lib/playTarget";
+import { useLibraryStore } from "~/lib/libraryStore";
+import WatchProgressBar from "~/components/WatchProgressBar";
 import { prefetchBestSource } from "~/lib/sources";
 import { Block, DetailsSkeleton, usePulse } from "~/components/Movie/DetailsScreen";
 
@@ -54,6 +56,12 @@ const SeriesDetails = () => {
   const [episodesError, setEpisodesError] = useState<string | null>(null);
   const sheetRef = useRef<BottomSheetModal>(null);
   const target = useSeriesTarget(Number(id));
+  const seriesHistory = useLibraryStore((s) => s.history);
+  const episodeProgress = new Map(
+    seriesHistory
+      .filter((h) => h.tmdb_id === Number(id) && h.duration > 0)
+      .map((h) => [`${h.season}:${h.episode}`, h.watch_timestamp / h.duration])
+  );
 
   useEffect(() => {
     if (!target) return;
@@ -243,6 +251,11 @@ const SeriesDetails = () => {
                   />
                 ) : (
                   <View style={{ width: STILL_WIDTH, height: STILL_HEIGHT, borderRadius: 8 }} className="bg-[#1d1d1d]" />
+                )}
+                {season && episodeProgress.has(`${season.season_number}:${ep.episode_number}`) && (
+                  <WatchProgressBar
+                    fraction={episodeProgress.get(`${season.season_number}:${ep.episode_number}`)!}
+                  />
                 )}
                 <View className="absolute inset-0 items-center justify-center">
                   <View className="w-[36px] h-[36px] rounded-full bg-black/60 items-center justify-center">

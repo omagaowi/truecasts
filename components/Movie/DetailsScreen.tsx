@@ -25,6 +25,8 @@ import { openQualitySheet } from "~/lib/qualitySheet";
 import { prefetchBestSource } from "~/lib/sources";
 import WatchlistButton from "~/components/WatchlistButton";
 import { useMovieResume } from "~/lib/playTarget";
+import { useProgress } from "~/lib/libraryStore";
+import WatchProgressBar from "~/components/WatchProgressBar";
 
 const { width } = Dimensions.get("window");
 const POSTER_WIDTH = Math.min(width * 0.55, 220);
@@ -200,6 +202,7 @@ const CastSection = ({ movieId }: { movieId: string }) => {
 const MovieDetails = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const resume = useMovieResume(Number(id));
+  const progress = useProgress(Number(id), null, null);
   const [movie, setMovie] = useState<Movie | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -238,20 +241,25 @@ const MovieDetails = () => {
       showsVerticalScrollIndicator={false}
     >
       <View className="items-center mt-4">
-        {movie.poster ? (
-          <Image
-            source={{ uri: movie.poster }}
-            style={{ width: POSTER_WIDTH, height: POSTER_WIDTH * 1.5, borderRadius: 8, backgroundColor: "#1d1d1d" }}
-            resizeMode="cover"
-          />
-        ) : (
-          <View
-            style={{ width: POSTER_WIDTH, height: POSTER_WIDTH * 1.5, borderRadius: 8 }}
-            className="bg-[#1d1d1d] items-center justify-center"
-          >
-            <Text className="text-[#666] text-xs">No Image</Text>
-          </View>
-        )}
+        <View>
+          {movie.poster ? (
+            <Image
+              source={{ uri: movie.poster }}
+              style={{ width: POSTER_WIDTH, height: POSTER_WIDTH * 1.5, borderRadius: 8, backgroundColor: "#1d1d1d" }}
+              resizeMode="cover"
+            />
+          ) : (
+            <View
+              style={{ width: POSTER_WIDTH, height: POSTER_WIDTH * 1.5, borderRadius: 8 }}
+              className="bg-[#1d1d1d] items-center justify-center"
+            >
+              <Text className="text-[#666] text-xs">No Image</Text>
+            </View>
+          )}
+          {progress && progress.duration > 0 && (
+            <WatchProgressBar fraction={progress.watch_timestamp / progress.duration} />
+          )}
+        </View>
 
         <Text
           className="text-primaryT text-2xl mt-6 text-center"
