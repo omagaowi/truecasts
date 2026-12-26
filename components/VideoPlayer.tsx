@@ -20,6 +20,7 @@ import { HistoryInput, useLibraryStore } from "~/lib/libraryStore";
 export type PlaybackMedia = Omit<HistoryInput, "watch_timestamp" | "duration"> & {
   resumeFrom?: number;
   resumeFraction?: number;
+  episodeTitle?: string;
 };
 
 interface VideoPlayerProps {
@@ -81,7 +82,7 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
   const saveProgress = () => {
     if (!media || position < MIN_SAVE_POSITION_MS || duration <= 0) return;
     lastSavedAt.current = Date.now();
-    const { resumeFrom: _from, resumeFraction: _fraction, ...entry } = media;
+    const { resumeFrom: _from, resumeFraction: _fraction, episodeTitle: _name, ...entry } = media;
     useLibraryStore.getState().saveProgress({ ...entry, watch_timestamp: position, duration });
   };
 
@@ -196,15 +197,25 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
               <TouchableOpacity onPress={handleClose} hitSlop={16} className="p-2">
                 <Ionicons name="arrow-back" size={24} color="#fff" />
               </TouchableOpacity>
-              {title && (
+              <View className="ml-3 flex-1">
                 <Text
-                  className="text-white text-base ml-3 flex-1"
+                  className="text-white text-base"
                   style={{ fontFamily: "Poppins_700Bold" }}
                   numberOfLines={1}
                 >
-                  {title}
+                  {media?.title ?? title}
                 </Text>
-              )}
+                {media?.season != null && media?.episode != null && (
+                  <Text
+                    className="text-white/70 text-xs"
+                    style={{ fontFamily: "Poppins_400Regular" }}
+                    numberOfLines={1}
+                  >
+                    S{media.season} E{media.episode}
+                    {media.episodeTitle ? ` • ${media.episodeTitle}` : ""}
+                  </Text>
+                )}
+              </View>
               <TouchableOpacity
                 onPress={openInVlc}
                 hitSlop={12}

@@ -161,6 +161,7 @@ const QualitySheet = () => {
         episode: params.episode ?? null,
         resumeFrom: params.resumeFrom,
         resumeFraction: params.resumeFraction,
+        episodeTitle: params.episodeTitle,
       });
     }
   };

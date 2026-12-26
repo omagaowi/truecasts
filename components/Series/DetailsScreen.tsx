@@ -156,6 +156,7 @@ const SeriesDetails = () => {
                     poster: series.poster,
                     season: season.season_number,
                     episode: firstEp.episode_number,
+                    episodeTitle: firstEp.name,
                   });
                 }
               }}
@@ -211,6 +212,7 @@ const SeriesDetails = () => {
                 poster: series.poster,
                 season: season.season_number,
                 episode: ep.episode_number,
+                episodeTitle: ep.name,
               })
             }
           >

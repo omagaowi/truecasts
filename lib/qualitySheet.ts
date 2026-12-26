@@ -20,6 +20,7 @@ export interface QualitySheetParams {
   episode?: number;
   resumeFrom?: number;
   resumeFraction?: number;
+  episodeTitle?: string;
 }
 
 export const qualitySheetRef = createRef<BottomSheetModal>();
