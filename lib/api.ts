@@ -281,10 +281,11 @@ export function getTorrentStatus(infoHash: string) {
 export async function selectFile(
   infoHash: string,
   fileIndex: number,
-  offset = 0
+  offset = 0,
+  download = false
 ): Promise<SelectFileResponse> {
   const response = await fetch(
-    `${API_BASE_URL}/streaming/stream/${infoHash}/select/${fileIndex}?offset=${offset}`,
+    `${API_BASE_URL}/streaming/stream/${infoHash}/select/${fileIndex}?offset=${offset}${download ? "&download=1" : ""}`,
     { method: "POST" }
   );
 

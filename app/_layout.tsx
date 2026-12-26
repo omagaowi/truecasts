@@ -32,6 +32,7 @@ import {
 } from "@expo-google-fonts/poppins";
 import { colorScheme } from "nativewind";
 import { playerSheetRef } from "~/lib/playerSheet";
+import { initDownloadQueue } from "~/lib/downloadQueue";
 
 
 const LIGHT_THEME: Theme = {
@@ -70,6 +71,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     colorScheme.set("dark");
+    initDownloadQueue();
   }, []);
 
   if (!fontsLoaded) {
