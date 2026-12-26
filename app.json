@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "truestream",
+    "name": "TrueStream",
     "slug": "trucasts",
     "scheme": "trucasts",
     "android": {
@@ -43,6 +43,15 @@
         {
           "supportsBackgroundPlayback": true,
           "supportsPictureInPicture": true
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#000000"
         }
       ]
     ],

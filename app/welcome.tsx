@@ -16,7 +16,7 @@ export default function Screen() {
         className="font-semibold text-[#e3e3e3]"
         style={{ fontFamily: "Poppins_700Bold", fontSize: 28 }}
       >
-        Welcome to Truestream
+        Welcome to TrueStream
       </Text>
       <Text
         className="font-semibold w-[95%] text-center text-[#ababab] mt-[10px]"
