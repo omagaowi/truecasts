@@ -100,20 +100,42 @@ const WatchlistCard = ({ item }: { item: WatchlistItem }) => {
   );
 };
 
-const EmptyLibrary = () => (
-  <View className="items-center justify-center py-24 px-6">
-    <View className="w-16 h-16 rounded-full bg-[#2a2a2a] items-center justify-center mb-4">
-      <Ionicons name="film-outline" size={32} color="#666" />
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
+
+const SectionEmpty = ({
+  icon,
+  title,
+  message,
+  onAction,
+}: {
+  icon: IconName;
+  title: string;
+  message: string;
+  onAction: () => void;
+}) => (
+  <View className="items-center justify-center py-10 px-6 bg-[#141414] rounded-lg mx-1">
+    <View className="w-14 h-14 rounded-full bg-[#2a2a2a] items-center justify-center mb-3">
+      <Ionicons name={icon} size={28} color="#666" />
     </View>
-    <Text className="text-[#888] text-base text-center mb-2" style={{ fontFamily: "Poppins_700Bold" }}>
-      Your library is empty
+    <Text className="text-[#888] text-base text-center mb-1" style={{ fontFamily: "Poppins_700Bold" }}>
+      {title}
     </Text>
     <Text
-      className="text-[#666] text-sm text-center max-w-[260px]"
+      className="text-[#666] text-sm text-center mb-5 max-w-[260px]"
       style={{ fontFamily: "Poppins_400Regular" }}
     >
-      Search for a movie or show, then play it or tap + to add it to your watchlist.
+      {message}
     </Text>
+    <TouchableOpacity
+      onPress={onAction}
+      activeOpacity={0.8}
+      className="flex-row items-center bg-[#E53935] px-5 py-2.5 rounded-md"
+    >
+      <Ionicons name="search" size={16} color="#fff" />
+      <Text className="text-white text-sm ml-2" style={{ fontFamily: "Poppins_700Bold" }}>
+        Find something to watch
+      </Text>
+    </TouchableOpacity>
   </View>
 );
 
@@ -129,13 +151,20 @@ const MyMovies = () => {
       contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: 12 }}
       showsVerticalScrollIndicator={false}
     >
-      {history.length > 0 && (
-        <View className="mt-2 mb-6">
-          <SectionHeader
-            title="Continue Watching"
-            showViewMore
-            onViewMore={() => router.push("/history")}
+      <View className="mt-2 mb-6">
+        <SectionHeader
+          title="Continue Watching"
+          showViewMore={history.length > CONTINUE_WATCHING_LIMIT}
+          onViewMore={() => router.push("/history")}
+        />
+        {history.length === 0 ? (
+          <SectionEmpty
+            icon="time-outline"
+            title="No items here"
+            message="Movies and episodes you start watching will show up here."
+            onAction={() => router.push("/search")}
           />
+        ) : (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -152,21 +181,26 @@ const MyMovies = () => {
               </View>
             ))}
           </ScrollView>
-        </View>
-      )}
+        )}
+      </View>
 
-      {watchlist.length > 0 && (
-        <View className={history.length > 0 ? "" : "mt-2"}>
-          <SectionHeader title="Watchlist" />
+      <View>
+        <SectionHeader title="Watchlist" />
+        {watchlist.length === 0 ? (
+          <SectionEmpty
+            icon="bookmark-outline"
+            title="No items here"
+            message="Tap + on any movie or series to save it to your watchlist."
+            onAction={() => router.push("/search")}
+          />
+        ) : (
           <View className="flex-row flex-wrap">
             {watchlist.map((item) => (
               <WatchlistCard key={`${item.type}-${item.tmdb_id}`} item={item} />
             ))}
           </View>
-        </View>
-      )}
-
-      {history.length === 0 && watchlist.length === 0 && <EmptyLibrary />}
+        )}
+      </View>
       <HistoryOptionsSheet ref={optionsRef} />
     </ScrollView>
   );
