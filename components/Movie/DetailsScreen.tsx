@@ -32,6 +32,7 @@ import WatchProgressBar from "~/components/WatchProgressBar";
 import DetailsBar, { DownloadIndicator } from "~/components/Podcasts/DetailsBar";
 import { downloadId, downloadStatusText, useDownload } from "~/lib/downloadsStore";
 import { retryDownload } from "~/lib/downloadQueue";
+import { isApiReachable } from "~/lib/connectivity";
 
 const { width } = Dimensions.get("window");
 const POSTER_WIDTH = Math.min(width * 0.55, 220);
@@ -228,6 +229,9 @@ const MovieDetails = () => {
     setLoading(true);
     setError(null);
     try {
+      if (download?.status === "completed" && !(await isApiReachable())) {
+        throw new Error("offline");
+      }
       setMovie(await fetchMovie(id));
       setOffline(false);
     } catch (err) {

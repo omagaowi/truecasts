@@ -86,12 +86,24 @@ export interface CastResponse {
   results: CastMember[];
 }
 
+// React Native's fetch has no timeout, so a dead connection (e.g. a VPN with no internet) hangs forever
+const REQUEST_TIMEOUT_MS = 15000;
+
 async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Request failed: ${response.status}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) {
+      throw new Error(`Request failed: ${response.status}`);
+    }
+    return await response.json();
+  } catch (err) {
+    if (controller.signal.aborted) throw new Error("Couldn't reach the server. Check your connection.");
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  return response.json();
 }
 
 export function fetchMovie(id: number | string) {

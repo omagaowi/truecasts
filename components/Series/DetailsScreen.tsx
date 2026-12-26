@@ -31,6 +31,7 @@ import { Block, DetailsSkeleton, usePulse } from "~/components/Movie/DetailsScre
 import DetailsBar, { DownloadIndicator } from "~/components/Podcasts/DetailsBar";
 import { DownloadItem, downloadStatusText, useDownloadsStore } from "~/lib/downloadsStore";
 import { retryDownload } from "~/lib/downloadQueue";
+import { isApiReachable } from "~/lib/connectivity";
 import { downloadSeason } from "~/lib/downloadActions";
 
 const { width, height } = Dimensions.get("window");
@@ -176,6 +177,10 @@ const SeriesDetails = () => {
       data.seasons[0] ??
       null;
     try {
+      // From Downloads, don't wait on a dead connection when the saved details can be shown
+      if (downloadsMode && seriesDownloads.length > 0 && !(await isApiReachable())) {
+        throw new Error("offline");
+      }
       const data = await fetchTV(id);
       setSeries(data);
       setOffline(false);
