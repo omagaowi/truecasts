@@ -24,6 +24,17 @@ function sizeInGB(size: string): number | null {
   return m[2].toUpperCase() === "GB" ? n : n / 1024;
 }
 
+// Above roughly 4 Mbps the torrent struggles to keep ahead of playback (e.g. a 3.3 GB episode).
+// Sizes stand in for bitrate: ~2 GB for a 45–60 min episode, ~5 GB for a 2–2.5 h movie.
+const HEAVY_GB = { episode: 2, movie: 5 };
+
+export type SourceKind = "movie" | "episode";
+
+export function isHeavy(option: TorrentOption, kind: SourceKind): boolean {
+  const gb = sizeInGB(option.size);
+  return gb !== null && gb > HEAVY_GB[kind];
+}
+
 export function mayNotPlay(option: TorrentOption): boolean {
   return RISKY_FORMAT.test(`${option.title} ${option.quality}`);
 }
@@ -99,11 +110,19 @@ export function resolutionFloor(currentResolution: number | null): number {
 }
 
 // Prefers green, playable sources at the lowest resolution at or above the floor, then the smallest file
-export function pickEfficientSource(torrents: TorrentResult[], floor: number): TorrentOption | null {
-  return rankEfficientSources(torrents, floor)[0] ?? null;
+export function pickEfficientSource(
+  torrents: TorrentResult[],
+  floor: number,
+  kind: SourceKind = "episode"
+): TorrentOption | null {
+  return rankEfficientSources(torrents, floor, kind)[0] ?? null;
 }
 
-export function rankEfficientSources(torrents: TorrentResult[], floor: number): TorrentOption[] {
+export function rankEfficientSources(
+  torrents: TorrentResult[],
+  floor: number,
+  kind: SourceKind = "episode"
+): TorrentOption[] {
   const options = torrents.map(toOption);
 
   const score = (o: TorrentOption) => {
@@ -115,6 +134,8 @@ export function rankEfficientSources(torrents: TorrentResult[], floor: number): 
     return {
       tier,
       belowFloor,
+      // Heavy sources only win when nothing lighter is alive and at or above the floor
+      heavy: isHeavy(o, kind) ? 1 : 0,
       dead: o.seeders < MIN_SEEDERS ? 1 : 0,
       unknownRes: res === null ? 1 : 0,
       res: res ?? Number.MAX_SAFE_INTEGER,
@@ -129,6 +150,7 @@ export function rankEfficientSources(torrents: TorrentResult[], floor: number): 
       (a, b) =>
         a.s.dead - b.s.dead ||
         a.s.belowFloor - b.s.belowFloor ||
+        a.s.heavy - b.s.heavy ||
         a.s.tier - b.s.tier ||
         a.s.unknownRes - b.s.unknownRes ||
         a.s.res - b.s.res ||

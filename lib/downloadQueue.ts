@@ -64,7 +64,8 @@ async function autoPickSource(item: DownloadItem) {
       ? { type: "episode", tmdbId: item.tmdb_id, season: item.season, episode: item.episode }
       : { type: "movie", tmdbId: item.tmdb_id }
   );
-  const ranked = rankEfficientSources(torrents, resolutionFloor(null));
+  const kind = item.season !== null && item.episode !== null ? "episode" : "movie";
+  const ranked = rankEfficientSources(torrents, resolutionFloor(null), kind);
   if (ranked.length === 0) throw new Error("No sources found.");
 
   for (const option of ranked.slice(0, AUDIO_CHECK_CANDIDATES)) {

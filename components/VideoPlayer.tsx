@@ -37,6 +37,8 @@ interface VideoPlayerProps {
   onPrev?: () => void;
   onNext?: () => void;
   onNearEnd?: () => void;
+  // Re-adds the torrent on the server and re-selects the file around this fraction of it
+  onReconnect?: (fraction: number) => Promise<void>;
   onClose: () => void;
 }
 
@@ -46,6 +48,9 @@ const MIN_SAVE_POSITION_MS = 5000;
 const SEEK_STEP_S = 10;
 // How long before the end to start preparing the next episode
 const PREPARE_NEXT_BEFORE_END_MS = 15 * 60 * 1000;
+// Automatic reconnects allowed before the error is shown; the count resets after a minute of playback
+const MAX_RECONNECTS = 3;
+const RECONNECT_RESET_MS = 60 * 1000;
 
 function formatTime(millis: number): string {
   const totalSeconds = Math.floor(millis / 1000);
@@ -70,10 +75,15 @@ const VideoPlayer = ({
   onPrev,
   onNext,
   onNearEnd,
+  onReconnect,
   onClose,
 }: VideoPlayerProps) => {
   // Where the current converted stream starts; a new converted source begins at the resume point
-  const [convertedSeek, setConvertedSeek] = useState<{ base: string; startMs: number } | null>(null);
+  const [convertedSeek, setConvertedSeek] = useState<{
+    base: string;
+    startMs: number;
+    attempt?: number;
+  } | null>(null);
   const convertedStartMs = converted
     ? convertedSeek?.base === converted.baseUrl
       ? convertedSeek.startMs
@@ -81,7 +91,9 @@ const VideoPlayer = ({
     : 0;
 
   const playbackUrl = converted
-    ? `${converted.baseUrl}?start=${Math.floor(convertedStartMs / 1000)}`
+    ? `${converted.baseUrl}?start=${Math.floor(convertedStartMs / 1000)}${
+        convertedSeek?.attempt ? `&r=${convertedSeek.attempt}` : ""
+      }`
     : streamUrl;
   const source = visible && playbackUrl ? { uri: playbackUrl } : null;
   const player = useVideoPlayer(source, (p) => {
@@ -120,7 +132,47 @@ const VideoPlayer = ({
     if (converted) setConvertedSeek({ base: converted.baseUrl, startMs: target });
     else player.currentTime = target / 1000;
   };
-  const isBuffering = status === "loading";
+  const [reconnecting, setReconnecting] = useState(false);
+  const reconnects = useRef({ count: 0, lastAt: 0 });
+  // Position to restore once a reloaded (non-converted) stream is ready
+  const pendingSeekMs = useRef<number | null>(null);
+  const isRemote = !!streamUrl && streamUrl.startsWith("http");
+  const isBuffering = status === "loading" || reconnecting;
+
+  // Timeouts (server stalled) and 404s (server restarted or dropped an idle torrent) are
+  // recovered by re-adding the torrent and reloading at the current position
+  useEffect(() => {
+    if (status !== "error" || !isRemote || !onReconnect || reconnecting) return;
+    const now = Date.now();
+    if (now - reconnects.current.lastAt > RECONNECT_RESET_MS) reconnects.current.count = 0;
+    if (reconnects.current.count >= MAX_RECONNECTS) return;
+    reconnects.current = { count: reconnects.current.count + 1, lastAt: now };
+
+    const resumeMs = position;
+    setReconnecting(true);
+    (async () => {
+      try {
+        await onReconnect(duration > 0 ? resumeMs / duration : 0);
+      } catch {
+        // Reloading below still retries the stream; if it fails again the next attempt runs
+      }
+      if (converted) {
+        setConvertedSeek({ base: converted.baseUrl, startMs: resumeMs, attempt: now });
+      } else if (streamUrl) {
+        pendingSeekMs.current = resumeMs;
+        player.replace({ uri: streamUrl });
+        player.play();
+      }
+      setReconnecting(false);
+    })();
+  }, [status]);
+
+  useEffect(() => {
+    if (status !== "readyToPlay" || pendingSeekMs.current === null) return;
+    player.currentTime = pendingSeekMs.current / 1000;
+    pendingSeekMs.current = null;
+    player.play();
+  }, [status]);
 
   // Seeking before load can be reset by the player (local files especially), so apply it once ready
   useEffect(() => {
@@ -172,6 +224,8 @@ const VideoPlayer = ({
 
   useEffect(() => {
     if (!visible) {
+      reconnects.current = { count: 0, lastAt: 0 };
+      pendingSeekMs.current = null;
       setLocked(false);
       setConvertedSeek(null);
     }
@@ -252,7 +306,7 @@ const VideoPlayer = ({
             </View>
           )}
 
-          {status === "error" && (
+          {status === "error" && !reconnecting && !(isRemote && onReconnect && reconnects.current.count < MAX_RECONNECTS) && (
             <View className="absolute inset-0 justify-center items-center px-10" pointerEvents="none">
               <Ionicons name="alert-circle-outline" size={40} color="#F44336" />
               <Text

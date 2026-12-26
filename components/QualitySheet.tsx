@@ -19,6 +19,7 @@ import { startStreamFromQuality } from "./StreamManager";
 import {
   loadSources,
   mayNotPlay,
+  isHeavy,
   rankEfficientSources,
   rankSources,
   resolutionFloor,
@@ -76,12 +77,14 @@ const QualityOption = ({
   download = false,
   audio,
   checking = false,
+  heavy = false,
 }: {
   option: TorrentOption;
   onPress: () => void;
   download?: boolean;
   audio?: SourceAudio;
   checking?: boolean;
+  heavy?: boolean;
 }) => {
   const isHighSeeds = option.seeders >= 100;
   const isMediumSeeds = option.seeders >= 30 && option.seeders < 100;
@@ -154,6 +157,17 @@ const QualityOption = ({
                 style={{ fontFamily: "Poppins_400Regular" }}
               >
                 May not play
+              </Text>
+            </View>
+          )}
+          {heavy && !download && (
+            <View className="flex-row items-center ml-3">
+              <Ionicons name="barbell-outline" size={12} color="#FFC107" />
+              <Text
+                className="text-[#FFC107] text-xs ml-1"
+                style={{ fontFamily: "Poppins_400Regular" }}
+              >
+                Heavy · may buffer
               </Text>
             </View>
           )}
@@ -311,7 +325,7 @@ const QualitySheet = () => {
   // Efficiency rule, preferring sources whose audio plays natively on the phone
   const handleAutoSelect = async () => {
     if (!params || autoPicking) return;
-    const ranked = rankEfficientSources(rawTorrents, resolutionFloor(null));
+    const ranked = rankEfficientSources(rawTorrents, resolutionFloor(null), params.type);
     if (ranked.length === 0) return;
     setWarning(null);
     setAutoPicking(true);
@@ -453,6 +467,7 @@ const QualitySheet = () => {
                   download={isDownload}
                   audio={audioFor(option)}
                   checking={checkingId === option.id}
+                  heavy={!!params && isHeavy(option, params.type)}
                 />
                 {warning?.id === option.id && (
                   <InlineWarning

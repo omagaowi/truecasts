@@ -7,6 +7,7 @@ import { resolutionFloor, resolutionOf } from "~/lib/sources";
 import { EpisodeRef, getNeighbors, prepareEpisode } from "~/lib/episodes";
 import { downloadedNeighbors, downloadId, useDownloadsStore } from "~/lib/downloadsStore";
 import { isApiReachable } from "~/lib/connectivity";
+import { addTorrent, getTorrentStatus, selectFile } from "~/lib/api";
 import StreamLoader from "./StreamLoader";
 import VideoPlayer, { PlaybackMedia } from "./VideoPlayer";
 
@@ -259,6 +260,31 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
     if (stream.streamUrl) Linking.openURL(`vlc://${stream.streamUrl}`).catch(() => {});
   };
 
+  // Brings a lost torrent back on the server (restart, deploy or idle cleanup) and re-selects
+  // the playing file around the current position
+  const reconnect = useCallback(
+    async (fraction: number) => {
+      if (!currentOption || !stream.streamUrl) return;
+      const fileIndex = parseInt(stream.streamUrl.split("/").pop() ?? "", 10);
+      const torrent = await addTorrent(currentOption.magnet);
+      const file = torrent.videoFiles.find((f) => f.index === fileIndex);
+      if (!file) return;
+      const offset = Math.floor(Math.min(Math.max(fraction, 0), 0.99) * file.size);
+      await selectFile(torrent.infoHash, fileIndex, offset);
+    },
+    [currentOption, stream.streamUrl]
+  );
+
+  // A paused player makes no requests; ping so the server doesn't drop the torrent as idle
+  useEffect(() => {
+    if (!showPlayer || localUrl || !stream.infoHash) return;
+    const hash = stream.infoHash;
+    const timer = setInterval(() => {
+      getTorrentStatus(hash).catch(() => {});
+    }, 2 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [showPlayer, localUrl, stream.infoHash]);
+
   const handleClose = useCallback(() => {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
     setShowLoader(false);
@@ -314,6 +340,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
         onPrev={() => goToEpisode("prev")}
         onNext={() => goToEpisode("next")}
         onNearEnd={prepareNext}
+        onReconnect={localUrl ? undefined : reconnect}
         onClose={handleClose}
       />
     </>
