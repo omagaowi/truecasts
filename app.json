@@ -38,7 +38,13 @@
         }
       ],
       "@kesha-antonov/react-native-background-downloader",
-      "expo-video"
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": true,
+          "supportsPictureInPicture": true
+        }
+      ]
     ],
     "orientation": "portrait",
     "icon": "./assets/images/icon.png"
