@@ -171,20 +171,13 @@ const MyMovies = () => {
       contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: 12 }}
       showsVerticalScrollIndicator={false}
     >
+      {history.length > 0 && (
       <View className="mt-2 mb-6">
         <SectionHeader
           title="Continue Watching"
           showViewMore={history.length > CONTINUE_WATCHING_LIMIT}
           onViewMore={() => router.push("/history")}
         />
-        {history.length === 0 ? (
-          <SectionEmpty
-            icon="time-outline"
-            title="No items here"
-            message="Movies and episodes you start watching will show up here."
-            onAction={() => router.push("/search")}
-          />
-        ) : (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -201,26 +194,19 @@ const MyMovies = () => {
               </View>
             ))}
           </ScrollView>
-        )}
       </View>
+      )}
 
-      <View>
-        <SectionHeader title="Watchlist" />
-        {watchlist.length === 0 ? (
-          <SectionEmpty
-            icon="bookmark-outline"
-            title="No items here"
-            message="Tap + on any movie or series to save it to your watchlist."
-            onAction={() => router.push("/search")}
-          />
-        ) : (
+      {watchlist.length > 0 && (
+        <View className={history.length > 0 ? "" : "mt-2"}>
+          <SectionHeader title="Watchlist" />
           <View className="flex-row flex-wrap">
             {watchlist.map((item) => (
               <WatchlistCard key={`${item.type}-${item.tmdb_id}`} item={item} />
             ))}
           </View>
-        )}
-      </View>
+        </View>
+      )}
       <HistoryOptionsSheet ref={optionsRef} />
     </ScrollView>
   );
