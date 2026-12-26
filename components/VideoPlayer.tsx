@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -60,10 +60,14 @@ const RECONNECT_RESET_MS = 60 * 1000;
 const VLC_END_SLACK_MS = 5000;
 // Time updates closer together than this are dropped (expo-video reports every 500 ms too)
 const VLC_TIME_STEP_MS = 500;
-// Stable references: changing these props makes the VLC view recreate its player
+// Changing `options` makes the VLC view recreate its player, so they're memoised per source/start
 const VLC_HTTP_OPTIONS = ["--network-caching=5000"];
 const VLC_FILE_OPTIONS = ["--file-caching=1000"];
 const VLC_TRACKS = { subtitle: -1 };
+
+function isRemoteUrl(url: string | null): boolean {
+  return !!url && url.startsWith("http");
+}
 
 // Errors from the phone's player meaning "can't decode this", as opposed to network failures
 function isDecoderError(message?: string): boolean {
@@ -152,6 +156,16 @@ const VideoPlayer = ({
   const vlcStartMs =
     vlcStart?.base === streamUrl ? vlcStart.startMs : media?.resumeFrom ?? 0;
   const vlcAttempt = vlcStart?.base === streamUrl ? vlcStart.attempt : 0;
+  // The start position is a media option so VLC opens the file there. The view's `time` prop seeks
+  // with setTime() while the stream is still opening, which froze HEVC video (audio kept going).
+  const vlcStartSec = Math.floor(vlcStartMs / 1000);
+  const vlcOptions = useMemo(
+    () => [
+      ...(isRemoteUrl(streamUrl) ? VLC_HTTP_OPTIONS : VLC_FILE_OPTIONS),
+      ...(vlcStartSec > 0 ? [`:start-time=${vlcStartSec}`] : []),
+    ],
+    [streamUrl, vlcStartSec]
+  );
   const vlcSource =
     visible && useVlc && streamUrl
       ? vlcAttempt && streamUrl.startsWith("http")
@@ -444,9 +458,8 @@ const VideoPlayer = ({
               source={vlcSource}
               style={{ width: "100%", height: "100%" }}
               contentFit="contain"
-              options={isRemote ? VLC_HTTP_OPTIONS : VLC_FILE_OPTIONS}
+              options={vlcOptions}
               tracks={VLC_TRACKS}
-              time={Math.floor(vlcStartMs)}
               autoplay
               pointerEvents="none"
               onPlaying={onVlcPlaying}
