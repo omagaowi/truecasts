@@ -84,8 +84,50 @@ const EpisodeDownloadIcon = ({
   );
 };
 
+// Builds enough of the series from saved download details to render the page offline
+function offlineSeries(tmdbId: number, downloads: DownloadItem[]): TVDetails {
+  const first = downloads[0];
+  const seasonNumbers = [...new Set(downloads.map((d) => d.season!))].sort((a, b) => a - b);
+  return {
+    id: tmdbId,
+    type: "tv",
+    title: first.title,
+    year: first.details?.year ?? "",
+    overview: first.details?.overview ?? "",
+    poster: first.poster,
+    backdrop: null,
+    rating: 0,
+    seasons_count: seasonNumbers.length,
+    episodes_count: downloads.length,
+    genres: first.details?.genres ?? [],
+    status: "",
+    seasons: seasonNumbers.map((n) => ({
+      season_number: n,
+      name: `Season ${n}`,
+      episode_count: downloads.filter((d) => d.season === n).length,
+      air_date: null,
+      poster: null,
+    })),
+    imdb_id: null,
+  };
+}
+
+const toEpisode = (d: DownloadItem): Episode => ({
+  episode_number: d.episode!,
+  name: d.episode_title ?? `Episode ${d.episode}`,
+  overview: d.details?.episode_overview ?? "",
+  air_date: null,
+  runtime: d.details?.runtime ?? null,
+  still: d.details?.episode_still ?? null,
+  rating: 0,
+});
+
 const SeriesDetails = () => {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, downloads } = useLocalSearchParams<{ id: string; downloads?: string }>();
+  // Opened from Downloads: only show downloaded episodes until "View full season"
+  const downloadsMode = downloads === "1";
+  const [showFullSeason, setShowFullSeason] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [series, setSeries] = useState<TVDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +144,10 @@ const SeriesDetails = () => {
       .filter((d) => d.tmdb_id === Number(id) && d.season !== null)
       .map((d) => [`${d.season}:${d.episode}`, d])
   );
+  const seriesDownloads = allDownloads.filter(
+    (d) => d.tmdb_id === Number(id) && d.season !== null && d.episode !== null
+  );
+  const downloadedSeasons = new Set(seriesDownloads.map((d) => d.season));
   const episodeProgress = new Map(
     seriesHistory
       .filter((h) => h.tmdb_id === Number(id) && h.duration > 0)
@@ -122,12 +168,26 @@ const SeriesDetails = () => {
   const load = async () => {
     setLoading(true);
     setError(null);
+    const pickSeason = (data: TVDetails) =>
+      (downloadsMode
+        ? data.seasons.find((s) => downloadedSeasons.has(s.season_number))
+        : undefined) ??
+      data.seasons[0] ??
+      null;
     try {
       const data = await fetchTV(id);
       setSeries(data);
-      setSeason(data.seasons[0] ?? null);
+      setOffline(false);
+      setSeason(pickSeason(data));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load series");
+      if (downloadsMode && seriesDownloads.length > 0) {
+        const data = offlineSeries(Number(id), seriesDownloads);
+        setSeries(data);
+        setOffline(true);
+        setSeason(pickSeason(data));
+      } else {
+        setError(err instanceof Error ? err.message : "Failed to load series");
+      }
     } finally {
       setLoading(false);
     }
@@ -150,9 +210,27 @@ const SeriesDetails = () => {
     load();
   }, [id]);
 
+  const seasonDownloadKey = season
+    ? seriesDownloads
+        .filter((d) => d.season === season.season_number)
+        .map((d) => d.episode)
+        .join(",")
+    : "";
+
   useEffect(() => {
-    if (season) loadEpisodes(season.season_number);
-  }, [season?.season_number]);
+    if (!season) return;
+    if (downloadsMode && !showFullSeason) {
+      setEpisodesError(null);
+      setEpisodes(
+        seriesDownloads
+          .filter((d) => d.season === season.season_number)
+          .map(toEpisode)
+          .sort((a, b) => a.episode_number - b.episode_number)
+      );
+      return;
+    }
+    loadEpisodes(season.season_number);
+  }, [season?.season_number, showFullSeason, downloadsMode, seasonDownloadKey]);
 
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -163,6 +241,7 @@ const SeriesDetails = () => {
 
   const selectSeason = (s: Season) => {
     setSeason(s);
+    setShowFullSeason(false);
     sheetRef.current?.dismiss();
   };
 
@@ -414,6 +493,19 @@ const SeriesDetails = () => {
           </TouchableOpacity>
         ))
         )}
+
+        {downloadsMode && season && !offline && !episodesLoading && (
+          <TouchableOpacity
+            onPress={() => setShowFullSeason((v) => !v)}
+            activeOpacity={0.7}
+            className="self-center py-2 px-4"
+            hitSlop={8}
+          >
+            <Text className="text-[#E53935] text-sm" style={{ fontFamily: "Poppins_700Bold" }}>
+              {showFullSeason ? "Show downloaded only" : "View full season"}
+            </Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
 
       <BottomSheetModal
@@ -427,7 +519,10 @@ const SeriesDetails = () => {
           <Text className="text-primaryT text-lg px-5 mb-2" style={{ fontFamily: "Poppins_700Bold" }}>
             Select Season
           </Text>
-          {series.seasons.map((s) => {
+          {(downloadsMode
+            ? series.seasons.filter((s) => downloadedSeasons.has(s.season_number))
+            : series.seasons
+          ).map((s) => {
             const selected = s.season_number === season?.season_number;
             return (
               <TouchableOpacity

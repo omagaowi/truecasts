@@ -205,6 +205,7 @@ const CastSection = ({ movieId }: { movieId: string }) => {
 
 const MovieDetails = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const [offline, setOffline] = useState(false);
   const resume = useMovieResume(Number(id));
   const progress = useProgress(Number(id), null, null);
   const download = useDownload(downloadId(Number(id), null, null));
@@ -226,8 +227,28 @@ const MovieDetails = () => {
     setError(null);
     try {
       setMovie(await fetchMovie(id));
+      setOffline(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load movie");
+      // Downloaded movies still open offline, built from details saved at download time
+      if (download?.status === "completed") {
+        setMovie({
+          id: download.tmdb_id,
+          type: "movie",
+          title: download.title,
+          year: download.details?.year ?? "",
+          overview: download.details?.overview ?? "",
+          poster: download.poster,
+          backdrop: null,
+          rating: 0,
+          runtime: download.details?.runtime ?? 0,
+          genres: download.details?.genres ?? [],
+          imdb_id: null,
+          trailers: [],
+        });
+        setOffline(true);
+      } else {
+        setError(err instanceof Error ? err.message : "Failed to load movie");
+      }
     } finally {
       setLoading(false);
     }
@@ -405,7 +426,7 @@ const MovieDetails = () => {
         </>
       )}
 
-      <CastSection movieId={id} />
+      {!offline && <CastSection movieId={id} />}
     </ScrollView>
     </>
   );
