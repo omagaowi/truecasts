@@ -148,16 +148,19 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
     >
       <StatusBar hidden />
       <View className="flex-1 bg-black">
-        <Pressable
-          className="flex-1 justify-center items-center"
-          onPress={() => setShowControls((prev) => !prev)}
-        >
+        <View className="flex-1 justify-center items-center">
           <VideoView
             player={player}
             style={{ width: "100%", height: "100%" }}
             contentFit="contain"
             nativeControls={false}
             surfaceType="textureView"
+            pointerEvents="none"
+          />
+          {/* The native video view swallows touches, so taps are caught by a layer above it */}
+          <Pressable
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+            onPress={() => setShowControls((prev) => !prev)}
           />
 
           {isBuffering && (
@@ -177,7 +180,7 @@ const VideoPlayer = ({ visible, streamUrl, title, media, onClose }: VideoPlayerP
               </Text>
             </View>
           )}
-        </Pressable>
+        </View>
 
         {showControls && (
           <View className="absolute inset-0" pointerEvents="box-none">
