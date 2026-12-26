@@ -92,7 +92,7 @@ export default function RootLayout() {
               header: () => <PodcastsBar />,
             }}
           />
-          <Stack.Screen name="signup" options={{ headerShown: false }} />
+          <Stack.Screen name="welcome" options={{ headerShown: false, animation: "fade" }} />
           <Stack.Screen
             name="search"
             options={{
