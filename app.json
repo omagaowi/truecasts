@@ -46,6 +46,10 @@
         }
       ],
       [
+        "expo-libvlc-player",
+        {}
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",

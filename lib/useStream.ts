@@ -65,6 +65,16 @@ function pickFile(files: VideoFile[], target?: EpisodeTarget): VideoFile | null 
   );
 }
 
+// Fallback when VLC can't play a source whose audio the phone can't decode: the server
+// converts the audio to AAC and the phone's own player plays it
+export async function loadConvertedSource(
+  infoHash: string,
+  fileIndex: number
+): Promise<ConvertedSource> {
+  const { duration } = await getDuration(infoHash, fileIndex);
+  return { baseUrl: getConvertedStreamUrl(infoHash, fileIndex), durationMs: duration * 1000 };
+}
+
 export function useStream() {
   const [state, setState] = useState<StreamState>(initialState);
   const cancelled = useRef(false);
@@ -125,24 +135,13 @@ export function useStream() {
         await sleep(POLL_INTERVAL_MS);
       }
 
-      // Audio phones can't decode (e.g. Dolby Digital Plus) is converted to AAC on the server;
-      // if that isn't available, warn instead of playing silently
-      let audioWarning: string | null = null;
-      let converted: ConvertedSource | null = null;
+      // Audio the phone can't decode (e.g. Dolby Digital Plus) plays in VLC instead; null = unknown
+      let audioSupported: boolean | null = null;
+      let audioLabel = "this audio format";
       try {
         const audio = await getAudioInfo(torrent.infoHash, file.index);
-        if (!audio.supported) {
-          setMessage("Preparing audio for this phone…");
-          try {
-            const { duration } = await getDuration(torrent.infoHash, file.index);
-            converted = {
-              baseUrl: getConvertedStreamUrl(torrent.infoHash, file.index),
-              durationMs: duration * 1000,
-            };
-          } catch {
-            audioWarning = audio.labels.join(", ") || "this audio format";
-          }
-        }
+        audioSupported = audio.supported;
+        audioLabel = audio.labels.join(", ") || audioLabel;
       } catch {
         // Probe failures shouldn't block playback
       }
@@ -156,7 +155,14 @@ export function useStream() {
         fileName: file.name,
         fileSize: file.sizeFormatted,
       });
-      return { streamUrl, audioWarning, converted };
+      return {
+        streamUrl,
+        infoHash: torrent.infoHash,
+        fileIndex: file.index,
+        fileName: file.name,
+        audioSupported,
+        audioLabel,
+      };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to start stream";
       setState({ ...initialState, status: "error", message });

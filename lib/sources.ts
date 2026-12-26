@@ -12,8 +12,10 @@ export interface SourceQuery {
 const MIN_SEEDERS = 5;
 const MAX_SIZE_GB = 10;
 
-// Phones often can't decode these video codecs or surround audio formats
-const RISKY_FORMAT = /x265|hevc|h\.?265|10.?bit|\bav1\b|\bddp?\s?5\.1|e?ac-?3|\bdts|atmos|\.mkv\b/i;
+// Video the phone's own player can't be trusted with (fails or shows a black screen)
+const RISKY_VIDEO = /x265|hevc|h\.?265|10.?bit|\bav1\b/i;
+// Audio the phone's own player plays silently
+const RISKY_AUDIO = /\bddp|e-?ac-?3|\bac-?3\b|\bdts|truehd|atmos/i;
 
 const inFlight = new Map<string, Promise<TorrentResult[]>>();
 
@@ -35,8 +37,12 @@ export function isHeavy(option: TorrentOption, kind: SourceKind): boolean {
   return gb !== null && gb > HEAVY_GB[kind];
 }
 
-export function mayNotPlay(option: TorrentOption): boolean {
-  return RISKY_FORMAT.test(`${option.title} ${option.quality}`);
+export function videoNeedsVlc(fileName: string): boolean {
+  return RISKY_VIDEO.test(fileName);
+}
+
+export function audioLooksUnsupported(fileName: string): boolean {
+  return RISKY_AUDIO.test(fileName);
 }
 
 function toOption(torrent: TorrentResult, index: number): TorrentOption {
@@ -88,7 +94,7 @@ export function loadSources(query: SourceQuery): Promise<TorrentResult[]> {
 // Loads the source list, then starts metadata for the best source that should play
 export async function prefetchBestSource(query: SourceQuery): Promise<void> {
   const ranked = rankSources(await loadSources(query));
-  const best = ranked.find((o) => !mayNotPlay(o));
+  const best = ranked[0];
   if (best) await addTorrent(best.magnet);
 }
 
@@ -109,7 +115,8 @@ export function resolutionFloor(currentResolution: number | null): number {
     : DEFAULT_FLOOR;
 }
 
-// Prefers green, playable sources at the lowest resolution at or above the floor, then the smallest file
+// Prefers green, light sources at the lowest resolution at or above the floor, then the smallest file.
+// Codec support doesn't matter: sources the phone can't decode play in VLC.
 export function pickEfficientSource(
   torrents: TorrentResult[],
   floor: number,
@@ -127,9 +134,7 @@ export function rankEfficientSources(
 
   const score = (o: TorrentOption) => {
     const res = resolutionOf(`${o.title} ${o.quality}`);
-    const playable = !mayNotPlay(o);
-    const green = o.seeders >= GREEN_SEEDERS;
-    const tier = playable && green ? 0 : playable ? 1 : green ? 2 : 3;
+    const tier = o.seeders >= GREEN_SEEDERS ? 0 : 1;
     const belowFloor = res !== null && res < floor ? 1 : 0;
     return {
       tier,

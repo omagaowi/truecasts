@@ -47,8 +47,6 @@ export function pickFile(files: VideoFile[], item: Pick<DownloadItem, "season" |
   return pool.reduce<VideoFile | null>((a, f) => (!a || f.size > a.size ? f : a), null);
 }
 
-// How many auto-pick candidates to audio-check before settling for the best one
-const AUDIO_CHECK_CANDIDATES = 3;
 
 async function loadFile(magnet: string, item: DownloadItem) {
   const torrent = await addTorrent(magnet);
@@ -57,7 +55,7 @@ async function loadFile(magnet: string, item: DownloadItem) {
   return { infoHash: torrent.infoHash, file };
 }
 
-// Season downloads have no source yet: pick one, skipping sources whose audio the phone can't play
+// Season downloads have no source yet: pick the efficient one (any codec; VLC plays the rest)
 async function autoPickSource(item: DownloadItem) {
   const torrents = await loadSources(
     item.season !== null && item.episode !== null
@@ -68,14 +66,11 @@ async function autoPickSource(item: DownloadItem) {
   const ranked = rankEfficientSources(torrents, resolutionFloor(null), kind);
   if (ranked.length === 0) throw new Error("No sources found.");
 
-  for (const option of ranked.slice(0, AUDIO_CHECK_CANDIDATES)) {
+  for (const option of ranked.slice(0, 3)) {
     try {
-      const loaded = await loadFile(option.magnet, item);
-      await selectFile(loaded.infoHash, loaded.file.index);
-      const audio = await getAudioInfo(loaded.infoHash, loaded.file.index).catch(() => null);
-      if (!audio || audio.supported) return { magnet: option.magnet, ...loaded };
+      return { magnet: option.magnet, ...(await loadFile(option.magnet, item)) };
     } catch {
-      // Try the next candidate
+      // Metadata didn't arrive or no video file: try the next candidate
     }
   }
   return { magnet: ranked[0].magnet, ...(await loadFile(ranked[0].magnet, item)) };
@@ -176,6 +171,13 @@ async function startItem(item: DownloadItem) {
     attachHandlers(task);
     task.start();
     store().update(item.id, { status: "downloading" });
+
+    // Remembered so offline playback knows whether it needs VLC
+    getAudioInfo(infoHash, file.index)
+      .then((audio) => {
+        if (getItem(item.id)) store().update(item.id, { audio_supported: audio.supported });
+      })
+      .catch(() => {});
   } catch (err) {
     store().update(item.id, {
       status: "failed",

@@ -1,4 +1,4 @@
-import { addTorrent, fetchSeason, fetchTV, getAudioInfo, selectFile, VideoFile } from "./api";
+import { addTorrent, fetchSeason, fetchTV, selectFile, VideoFile } from "./api";
 import { TorrentOption } from "./qualitySheet";
 import { loadSources, rankEfficientSources } from "./sources";
 import { matchesEpisode } from "./useStream";
@@ -22,8 +22,8 @@ const seasonsCache = new Map<number, Promise<SeasonInfo[]>>();
 const episodeNamesCache = new Map<string, Promise<Map<number, string>>>();
 const prepared = new Map<string, Promise<PreparedEpisode>>();
 
-// How many top-ranked sources to load and audio-check before settling for the best one
-const AUDIO_CHECK_CANDIDATES = 3;
+// How many top-ranked sources to load before settling for the best one
+const EPISODE_CHECK_CANDIDATES = 3;
 
 const episodeKey = (tmdbId: number, { season, episode }: EpisodeRef) =>
   `${tmdbId}:${season}:${episode}`;
@@ -109,15 +109,17 @@ export function prepareEpisode(
     const ranked = rankEfficientSources(torrents, floor);
     if (ranked.length === 0) throw new Error("No sources found for the next episode.");
 
-    // Skip sources whose audio the phone can't play; fall back to the top pick if none can
-    for (const option of ranked.slice(0, AUDIO_CHECK_CANDIDATES)) {
+    // Skip sources that don't actually contain this episode; any codec plays (VLC handles the rest)
+    for (const option of ranked.slice(0, EPISODE_CHECK_CANDIDATES)) {
       try {
         const torrent = await addTorrent(option.magnet);
         const file = pickEpisodeFile(torrent.videoFiles, ref);
-        if (!file) continue;
+        const hasEpisode =
+          !!file && (torrent.videoFiles.length === 1 || matchesEpisode(file.name, ref));
+        if (!file || !hasEpisode) continue;
+        // Starts fetching the episode's first part so playback begins quickly
         await selectFile(torrent.infoHash, file.index);
-        const audio = await getAudioInfo(torrent.infoHash, file.index).catch(() => null);
-        if (!audio || audio.supported) return { option, episodeTitle };
+        return { option, episodeTitle };
       } catch {
         // Try the next candidate
       }

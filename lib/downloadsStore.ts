@@ -35,6 +35,8 @@ export interface DownloadItem {
   info_hash: string | null;
   file_index: number | null;
   file_name: string | null;
+  // Whether the phone's own player can decode the audio; false/unknown plays in VLC. Missing on old items.
+  audio_supported?: boolean | null;
   status: DownloadStatus;
   bytes_downloaded: number;
   bytes_total: number;
@@ -87,6 +89,7 @@ export const useDownloadsStore = create<DownloadsState>()(
           info_hash: null,
           file_index: null,
           file_name: null,
+          audio_supported: null,
           status: "queued",
           bytes_downloaded: 0,
           bytes_total: 0,

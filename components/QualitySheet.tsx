@@ -18,56 +18,15 @@ import { addTorrent, getKnownAudio, TorrentResult } from "~/lib/api";
 import { startStreamFromQuality } from "./StreamManager";
 import {
   loadSources,
-  mayNotPlay,
+  audioLooksUnsupported,
   isHeavy,
   rankEfficientSources,
   rankSources,
   resolutionFloor,
+  videoNeedsVlc,
 } from "~/lib/sources";
 import { startDownload } from "~/lib/downloadActions";
-import { checkSourceAudio, SourceAudio } from "~/lib/audioCheck";
-
-// How many top efficient sources Auto-select checks for natively playable audio
-const AUTO_CHECK_CANDIDATES = 3;
-
-const InlineWarning = ({
-  label,
-  onConfirm,
-  onCancel,
-}: {
-  label: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) => (
-  <View className="mx-5 mb-3 p-3 rounded-md bg-[#1d1d1d]">
-    <View className="flex-row items-center">
-      <Ionicons name="volume-mute-outline" size={16} color="#E53935" />
-      <Text className="text-primaryT text-sm ml-2" style={{ fontFamily: "Poppins_700Bold" }}>
-        No sound offline
-      </Text>
-    </View>
-    <Text className="text-[#888] text-xs mt-1" style={{ fontFamily: "Poppins_400Regular" }}>
-      This source's audio ({label}) won't play on this phone when downloaded. Streaming it still
-      works.
-    </Text>
-    <View className="flex-row mt-3">
-      <TouchableOpacity
-        onPress={onConfirm}
-        activeOpacity={0.8}
-        className="bg-[#E53935] rounded-md px-4 py-2 mr-2"
-      >
-        <Text className="text-white text-xs" style={{ fontFamily: "Poppins_700Bold" }}>
-          Download anyway
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={onCancel} activeOpacity={0.8} className="rounded-md px-4 py-2">
-        <Text className="text-[#aaa] text-xs" style={{ fontFamily: "Poppins_700Bold" }}>
-          Cancel
-        </Text>
-      </TouchableOpacity>
-    </View>
-  </View>
-);
+import type { SourceAudio } from "~/lib/audioCheck";
 
 const { height } = Dimensions.get("window");
 
@@ -76,16 +35,18 @@ const QualityOption = ({
   onPress,
   download = false,
   audio,
-  checking = false,
   heavy = false,
 }: {
   option: TorrentOption;
   onPress: () => void;
   download?: boolean;
   audio?: SourceAudio;
-  checking?: boolean;
   heavy?: boolean;
 }) => {
+  // Known from the server's audio probe, otherwise guessed from the release name
+  const text = `${option.title} ${option.quality}`;
+  const vlc =
+    (audio ? !audio.supported : audioLooksUnsupported(text)) || videoNeedsVlc(text);
   const isHighSeeds = option.seeders >= 100;
   const isMediumSeeds = option.seeders >= 30 && option.seeders < 100;
 
@@ -133,30 +94,15 @@ const QualityOption = ({
               {option.seeders}
             </Text>
           </View>
-          {audio && !audio.supported && (
+          {vlc && (
             <View className="flex-row items-center ml-3">
-              <Ionicons
-                name={download ? "volume-mute-outline" : "swap-horizontal"}
-                size={12}
-                color="#E53935"
-              />
+              <Ionicons name="play-circle-outline" size={12} color="#FF8800" />
               <Text
-                className="text-[#E53935] text-xs ml-1"
+                className="text-[#FF8800] text-xs ml-1"
                 style={{ fontFamily: "Poppins_400Regular" }}
                 numberOfLines={1}
               >
-                {download ? `No sound offline · ${audio.label}` : "Converted audio"}
-              </Text>
-            </View>
-          )}
-          {!audio && mayNotPlay(option) && (
-            <View className="flex-row items-center ml-3">
-              <Ionicons name="warning-outline" size={12} color="#888" />
-              <Text
-                className="text-[#888] text-xs ml-1"
-                style={{ fontFamily: "Poppins_400Regular" }}
-              >
-                May not play
+                Plays in VLC
               </Text>
             </View>
           )}
@@ -174,11 +120,7 @@ const QualityOption = ({
         </View>
       </View>
       <View className="bg-[#E53935] rounded-full w-9 h-9 items-center justify-center">
-        {checking ? (
-          <ActivityIndicator size="small" color="#fff" />
-        ) : (
-          <Ionicons name={download ? "download-outline" : "play"} size={16} color="#fff" />
-        )}
+        <Ionicons name={download ? "download-outline" : "play"} size={16} color="#fff" />
       </View>
     </TouchableOpacity>
   );
@@ -190,11 +132,6 @@ const QualitySheet = () => {
   const [rawTorrents, setRawTorrents] = useState<TorrentResult[]>([]);
   // Audio results the server already knows, keyed by lowercase info hash
   const [knownAudio, setKnownAudio] = useState<Record<string, SourceAudio>>({});
-  const [checkingId, setCheckingId] = useState<string | null>(null);
-  const [warning, setWarning] = useState<{ id: string; option: TorrentOption; label: string } | null>(
-    null
-  );
-  const [autoPicking, setAutoPicking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -214,9 +151,6 @@ const QualitySheet = () => {
     setLoading(true);
     setError(null);
     setTorrents([]);
-    setWarning(null);
-    setCheckingId(null);
-    setAutoPicking(false);
 
     getKnownAudio()
       .then((known) => {
@@ -238,7 +172,7 @@ const QualitySheet = () => {
       setTorrents(ranked);
 
       // Warm up metadata for the best source that should play, so tapping it starts faster
-      const likelyPick = p.mode === "download" ? null : ranked.find((o) => !mayNotPlay(o));
+      const likelyPick = p.mode === "download" ? null : ranked[0];
       if (likelyPick) addTorrent(likelyPick.magnet).catch(() => {});
     } catch (err) {
       console.error("[QualitySheet] Error fetching torrents:", err);
@@ -261,9 +195,6 @@ const QualitySheet = () => {
   const isDownload = params?.mode === "download";
   const audioFor = (option: TorrentOption): SourceAudio | undefined =>
     knownAudio[option.id.toLowerCase()];
-  const rememberAudio = (option: TorrentOption, audio: SourceAudio | null) => {
-    if (audio) setKnownAudio((k) => ({ ...k, [option.id.toLowerCase()]: audio }));
-  };
 
   const queueDownload = (option: TorrentOption) => {
     if (!params) return;
@@ -302,53 +233,18 @@ const QualitySheet = () => {
     });
   };
 
-  // Streaming converts unsupported audio on the server, so only downloads need the check
-  const handleSelect = async (option: TorrentOption) => {
+  // Any codec plays: the phone's player for what it supports, VLC for the rest
+  const handleSelect = (option: TorrentOption) => {
     if (!params) return;
-    if (!isDownload) return startPlayback(option);
-
-    setWarning(null);
-    let audio: SourceAudio | null = audioFor(option) ?? null;
-    if (!audio) {
-      setCheckingId(option.id);
-      audio = await checkSourceAudio(option.magnet, params.season ?? null, params.episode ?? null);
-      setCheckingId(null);
-      rememberAudio(option, audio);
-    }
-    if (audio && !audio.supported) {
-      setWarning({ id: option.id, option, label: audio.label });
-      return;
-    }
-    queueDownload(option);
+    if (isDownload) queueDownload(option);
+    else startPlayback(option);
   };
 
-  // Efficiency rule, preferring sources whose audio plays natively on the phone
-  const handleAutoSelect = async () => {
-    if (!params || autoPicking) return;
-    const ranked = rankEfficientSources(rawTorrents, resolutionFloor(null), params.type);
-    if (ranked.length === 0) return;
-    setWarning(null);
-    setAutoPicking(true);
-
-    let chosen: TorrentOption | null = null;
-    for (const option of ranked.slice(0, AUTO_CHECK_CANDIDATES)) {
-      let audio: SourceAudio | null = audioFor(option) ?? null;
-      if (!audio) {
-        audio = await checkSourceAudio(option.magnet, params.season ?? null, params.episode ?? null);
-        rememberAudio(option, audio);
-      }
-      if (!audio || audio.supported) {
-        chosen = option;
-        break;
-      }
-    }
-    setAutoPicking(false);
-
-    if (chosen) return isDownload ? queueDownload(chosen) : startPlayback(chosen);
-    // Nothing plays natively: streaming falls back to converted audio, downloads ask first
-    const fallback = ranked[0];
-    if (!isDownload) return startPlayback(fallback);
-    setWarning({ id: "auto", option: fallback, label: audioFor(fallback)?.label ?? "this audio format" });
+  // Efficiency rule: green, light, lowest resolution at or above 720p, smallest file
+  const handleAutoSelect = () => {
+    if (!params) return;
+    const chosen = rankEfficientSources(rawTorrents, resolutionFloor(null), params.type)[0];
+    if (chosen) handleSelect(chosen);
   };
 
   const handleRetry = () => {
@@ -431,7 +327,6 @@ const QualitySheet = () => {
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={handleAutoSelect}
-              disabled={autoPicking}
               className="flex-row items-center justify-between mx-5 mb-2 px-4 py-3 rounded-md bg-[#1d1d1d]"
             >
               <View className="flex-1 mr-3">
@@ -439,26 +334,13 @@ const QualitySheet = () => {
                   Auto-select best source
                 </Text>
                 <Text className="text-[#888] text-xs" style={{ fontFamily: "Poppins_400Regular" }}>
-                  {autoPicking
-                    ? "Finding the best source…"
-                    : "Efficient size with audio that plays on this phone"}
+                  Efficient size, avoids heavy files
                 </Text>
               </View>
               <View className="bg-[#E53935] rounded-full w-9 h-9 items-center justify-center">
-                {autoPicking ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Ionicons name="flash" size={16} color="#fff" />
-                )}
+                <Ionicons name="flash" size={16} color="#fff" />
               </View>
             </TouchableOpacity>
-            {warning?.id === "auto" && (
-              <InlineWarning
-                label={warning.label}
-                onConfirm={() => queueDownload(warning.option)}
-                onCancel={() => setWarning(null)}
-              />
-            )}
             {torrents.map((option) => (
               <View key={option.id}>
                 <QualityOption
@@ -466,16 +348,8 @@ const QualitySheet = () => {
                   onPress={() => handleSelect(option)}
                   download={isDownload}
                   audio={audioFor(option)}
-                  checking={checkingId === option.id}
                   heavy={!!params && isHeavy(option, params.type)}
                 />
-                {warning?.id === option.id && (
-                  <InlineWarning
-                    label={warning.label}
-                    onConfirm={() => queueDownload(option)}
-                    onCancel={() => setWarning(null)}
-                  />
-                )}
               </View>
             ))}
           </>

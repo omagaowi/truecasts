@@ -1,11 +1,16 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { Linking, ToastAndroid } from "react-native";
+import { ToastAndroid } from "react-native";
 import * as ScreenOrientation from "expo-screen-orientation";
-import { useStream, EpisodeTarget, ConvertedSource } from "~/lib/useStream";
+import { useStream, EpisodeTarget, ConvertedSource, loadConvertedSource } from "~/lib/useStream";
 import { openQualitySheet, TorrentOption } from "~/lib/qualitySheet";
-import { resolutionFloor, resolutionOf } from "~/lib/sources";
+import { audioLooksUnsupported, resolutionFloor, resolutionOf, videoNeedsVlc } from "~/lib/sources";
 import { EpisodeRef, getNeighbors, prepareEpisode } from "~/lib/episodes";
-import { downloadedNeighbors, downloadId, useDownloadsStore } from "~/lib/downloadsStore";
+import {
+  DownloadItem,
+  downloadedNeighbors,
+  downloadId,
+  useDownloadsStore,
+} from "~/lib/downloadsStore";
 import { isApiReachable } from "~/lib/connectivity";
 import { addTorrent, getTorrentStatus, selectFile } from "~/lib/api";
 import StreamLoader from "./StreamLoader";
@@ -37,6 +42,17 @@ export const startLocalPlayback: StartLocal = (fileUri, title, media) => {
   localPlaybackCallback?.(fileUri, title, media);
 };
 
+type Engine = "native" | "vlc";
+
+// Downloads play in VLC unless the phone's own player is known to handle both audio and video
+function localEngine(fileUri: string): Engine {
+  const item: DownloadItem | undefined = useDownloadsStore
+    .getState()
+    .items.find((d) => d.file_uri === fileUri);
+  const name = item?.file_name ?? fileUri;
+  return item?.audio_supported === true && !videoNeedsVlc(name) ? "native" : "vlc";
+}
+
 const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   const stream = useStream();
   const [title, setTitle] = useState<string>("");
@@ -51,9 +67,12 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   });
   const [episodeError, setEpisodeError] = useState<string | null>(null);
   const [localUrl, setLocalUrl] = useState<string | null>(null);
-  const [audioWarning, setAudioWarning] = useState<string | null>(null);
-  // Set when the source's audio is being converted to AAC on the server
+  // VLC for codecs the phone can't decode; converted audio is the fallback if VLC fails
+  const [engine, setEngine] = useState<Engine>("native");
   const [converted, setConverted] = useState<ConvertedSource | null>(null);
+  const streamInfo = useRef<{ infoHash: string; fileIndex: number; audioSupported: boolean | null } | null>(
+    null
+  );
   const lastEpisodeRequest = useRef<EpisodeRef | null>(null);
 
   const handleStartStream = useCallback(
@@ -69,24 +88,24 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       setCurrentTarget(target);
       setMedia(nextMedia);
       setEpisodeError(null);
-      setAudioWarning(null);
       setConverted(null);
+      streamInfo.current = null;
       setShowLoader(true);
       setShowPlayer(false);
       onStreamStart?.();
 
       try {
-        const { audioWarning: warning, converted: convertedSource } = await stream.startStream(
-          option.magnet,
-          target,
-          nextMedia?.resumeFraction
-        );
-        // Keep the loader up and let the user choose instead of playing silently
-        if (warning) {
-          setAudioWarning(warning);
-          return;
-        }
-        setConverted(convertedSource);
+        const result = await stream.startStream(option.magnet, target, nextMedia?.resumeFraction);
+        streamInfo.current = {
+          infoHash: result.infoHash,
+          fileIndex: result.fileIndex,
+          audioSupported: result.audioSupported,
+        };
+        // Unknown audio (probe failed) falls back to the release name, so EAC3 etc. isn't played silently
+        const audioUnsupported =
+          result.audioSupported === false ||
+          (result.audioSupported === null && audioLooksUnsupported(result.fileName));
+        setEngine(audioUnsupported || videoNeedsVlc(result.fileName) ? "vlc" : "native");
         setShowLoader(false);
         setShowPlayer(true);
       } catch {
@@ -107,6 +126,8 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       setTitle(displayTitle);
       setMedia(nextMedia);
       setConverted(null);
+      streamInfo.current = null;
+      setEngine(localEngine(fileUri));
       setLocalUrl(fileUri);
       setShowPlayer(true);
       onStreamStart?.();
@@ -232,33 +253,27 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
     [media, downloaded.prev, downloaded.next, neighbors, playEpisode]
   );
 
-  const pickAnotherSource = () => {
-    const current = media;
-    handleClose();
-    if (!current) return;
-    const isEp = current.season != null && current.episode != null;
-    openQualitySheet({
-      title: current.title,
-      type: isEp ? "episode" : "movie",
-      tmdbId: current.tmdb_id,
-      poster: current.poster,
-      season: current.season ?? undefined,
-      episode: current.episode ?? undefined,
-      episodeTitle: current.episodeTitle,
-      resumeFrom: current.resumeFrom,
-      resumeFraction: current.resumeFraction,
-    });
-  };
-
-  const playWithoutSound = () => {
-    setAudioWarning(null);
-    setShowLoader(false);
-    setShowPlayer(true);
-  };
-
-  const openWarnedInVlc = () => {
-    if (stream.streamUrl) Linking.openURL(`vlc://${stream.streamUrl}`).catch(() => {});
-  };
+  // VLC couldn't play this stream: if the problem is audio the phone can't decode, switch to the
+  // phone's player with the audio converted on the server, continuing from the same position
+  const handleVlcFailed = useCallback(
+    (positionMs: number) => {
+      const info = streamInfo.current;
+      if (localUrl || !info || info.audioSupported !== false || converted) return false;
+      loadConvertedSource(info.infoHash, info.fileIndex)
+        .then((source) => {
+          setMedia((m) => (m ? { ...m, resumeFrom: positionMs } : m));
+          setConverted(source);
+          setEngine("native");
+        })
+        .catch(() => {
+          // Last resort: picture without sound beats an error; say so
+          ToastAndroid.show("Couldn't play this source's audio. Try another source for sound.", ToastAndroid.LONG);
+          setEngine("native");
+        });
+      return true;
+    },
+    [localUrl, converted]
+  );
 
   // Brings a lost torrent back on the server (restart, deploy or idle cleanup) and re-selects
   // the playing file around the current position
@@ -290,7 +305,6 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
     setShowLoader(false);
     setShowPlayer(false);
     setEpisodeError(null);
-    setAudioWarning(null);
     setConverted(null);
     stream.reset();
     setCurrentOption(null);
@@ -320,15 +334,13 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
         isError={isError}
         onClose={handleClose}
         onRetry={isError ? handleRetry : undefined}
-        audioWarning={audioWarning}
-        onPickAnother={pickAnotherSource}
-        onOpenVlc={openWarnedInVlc}
-        onPlayAnyway={playWithoutSound}
       />
       <VideoPlayer
         visible={showPlayer}
         streamUrl={localUrl ?? stream.streamUrl}
         converted={localUrl ? null : converted}
+        engine={engine}
+        onVlcFailed={handleVlcFailed}
         title={title}
         media={media}
         hasPrev={

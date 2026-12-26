@@ -13,6 +13,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
+import { LibVlcPlayerView, LibVlcPlayerViewRef } from "expo-libvlc-player";
 import Slider from "@react-native-community/slider";
 import { HistoryInput, useLibraryStore } from "~/lib/libraryStore";
 import type { ConvertedSource } from "~/lib/useStream";
@@ -32,6 +33,8 @@ interface VideoPlayerProps {
   media?: PlaybackMedia;
   // Set when audio is converted on the server: seeking restarts the stream at a new start time
   converted?: ConvertedSource | null;
+  // "vlc" plays through libVLC (codecs the phone can't decode); "native" uses the phone's player
+  engine?: "native" | "vlc";
   hasPrev?: boolean;
   hasNext?: boolean;
   onPrev?: () => void;
@@ -39,6 +42,8 @@ interface VideoPlayerProps {
   onNearEnd?: () => void;
   // Re-adds the torrent on the server and re-selects the file around this fraction of it
   onReconnect?: (fraction: number) => Promise<void>;
+  // VLC still fails after reconnecting; returns true if the parent takes over (converted audio)
+  onVlcFailed?: (positionMs: number) => boolean;
   onClose: () => void;
 }
 
@@ -51,6 +56,19 @@ const PREPARE_NEXT_BEFORE_END_MS = 15 * 60 * 1000;
 // Automatic reconnects allowed before the error is shown; the count resets after a minute of playback
 const MAX_RECONNECTS = 3;
 const RECONNECT_RESET_MS = 60 * 1000;
+// VLC reports a stop (not an end) when a file finishes; within this much of the end it counts as ended
+const VLC_END_SLACK_MS = 5000;
+// Stable references: changing these props makes the VLC view recreate its player
+const VLC_HTTP_OPTIONS = ["--network-caching=5000"];
+const VLC_FILE_OPTIONS = ["--file-caching=1000"];
+const VLC_TRACKS = { subtitle: -1 };
+
+// Errors from the phone's player meaning "can't decode this", as opposed to network failures
+function isDecoderError(message?: string): boolean {
+  if (!message) return false;
+  if (/timeout|response code|unable to connect|http|network|source error/i.test(message)) return false;
+  return /decod|codec|renderer|format_unsupported|exceeds|no_exceeds|unsupported/i.test(message);
+}
 
 function formatTime(millis: number): string {
   const totalSeconds = Math.floor(millis / 1000);
@@ -70,14 +88,21 @@ const VideoPlayer = ({
   title,
   media,
   converted = null,
+  engine = "native",
   hasPrev = false,
   hasNext = false,
   onPrev,
   onNext,
   onNearEnd,
   onReconnect,
+  onVlcFailed,
   onClose,
 }: VideoPlayerProps) => {
+  // The phone's player switches to VLC by itself if it hits a decoder error on this stream
+  const [nativeFailedFor, setNativeFailedFor] = useState<string | null>(null);
+  const useVlc =
+    !converted && !!streamUrl && (engine === "vlc" || nativeFailedFor === streamUrl);
+
   // Where the current converted stream starts; a new converted source begins at the resume point
   const [convertedSeek, setConvertedSeek] = useState<{
     base: string;
@@ -95,15 +120,17 @@ const VideoPlayer = ({
         convertedSeek?.attempt ? `&r=${convertedSeek.attempt}` : ""
       }`
     : streamUrl;
-  const source = visible && playbackUrl ? { uri: playbackUrl } : null;
+  const source = visible && playbackUrl && !useVlc ? { uri: playbackUrl } : null;
   const player = useVideoPlayer(source, (p) => {
     p.timeUpdateEventInterval = 0.5;
     if (!converted && media?.resumeFrom) p.currentTime = media.resumeFrom / 1000;
     p.play();
   });
 
-  const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
-  const { status, error } = useEvent(player, "statusChange", {
+  const { isPlaying: nativePlaying } = useEvent(player, "playingChange", {
+    isPlaying: player.playing,
+  });
+  const { status: nativeStatus, error: nativeError } = useEvent(player, "statusChange", {
     status: player.status,
     error: undefined,
   });
@@ -113,6 +140,57 @@ const VideoPlayer = ({
     currentOffsetFromLive: null,
     bufferedPosition: 0,
   });
+
+  // --- VLC engine state. The VLC view is recreated whenever its source string changes, starting
+  // at `vlcStart.startMs`; a reconnect changes the source by adding an attempt marker.
+  const vlcRef = useRef<LibVlcPlayerViewRef>(null);
+  const [vlcStart, setVlcStart] = useState<{ base: string; startMs: number; attempt: number } | null>(
+    null
+  );
+  const vlcStartMs =
+    vlcStart?.base === streamUrl ? vlcStart.startMs : media?.resumeFrom ?? 0;
+  const vlcAttempt = vlcStart?.base === streamUrl ? vlcStart.attempt : 0;
+  const vlcSource =
+    visible && useVlc && streamUrl
+      ? vlcAttempt && streamUrl.startsWith("http")
+        ? `${streamUrl}${streamUrl.includes("?") ? "&" : "?"}r=${vlcAttempt}`
+        : streamUrl
+      : null;
+  const [vlcState, setVlcState] = useState<{
+    source: string | null;
+    status: "loading" | "readyToPlay" | "error";
+    error: string | null;
+    playing: boolean;
+    buffering: boolean;
+    timeMs: number;
+    lengthMs: number;
+  }>({ source: null, status: "loading", error: null, playing: false, buffering: true, timeMs: 0, lengthMs: 0 });
+  // State from a previous VLC source never leaks into a new one
+  const vlc =
+    vlcState.source === vlcSource
+      ? vlcState
+      : { source: vlcSource, status: "loading" as const, error: null, playing: false, buffering: true, timeMs: vlcStartMs, lengthMs: vlcState.lengthMs };
+  const updateVlc = (patch: Partial<typeof vlcState>) =>
+    setVlcState((prev) => ({
+      ...(prev.source === vlcSource
+        ? prev
+        : { source: vlcSource, status: "loading" as const, error: null, playing: false, buffering: true, timeMs: vlcStartMs, lengthMs: prev.lengthMs }),
+      ...patch,
+    }));
+  const vlcErrored = useRef(false);
+  const vlcPendingSeekMs = useRef<number | null>(null);
+  useEffect(() => {
+    vlcErrored.current = false;
+    vlcPendingSeekMs.current = null;
+  }, [vlcSource]);
+  // Length is per file, not per attempt
+  useEffect(() => {
+    setVlcState((prev) => ({ ...prev, lengthMs: 0 }));
+  }, [streamUrl]);
+
+  const status = useVlc ? vlc.status : nativeStatus;
+  const errorMessage = useVlc ? vlc.error : nativeError?.message;
+  const isPlaying = useVlc ? vlc.playing : nativePlaying;
 
   const [showControls, setShowControls] = useState(true);
   // Locked: only progress, times, play/pause (long press) and unlock stay usable
@@ -124,39 +202,78 @@ const VideoPlayer = ({
   const nearEndFiredFor = useRef<string | null>(null);
 
   // Converted streams restart at 0 from their start time and don't know the full length
-  const position = convertedStartMs + currentTime * 1000;
-  const duration = converted ? converted.durationMs : (player.duration || 0) * 1000;
+  const position = useVlc ? vlc.timeMs : convertedStartMs + currentTime * 1000;
+  const duration = useVlc
+    ? vlc.lengthMs
+    : converted
+      ? converted.durationMs
+      : (player.duration || 0) * 1000;
 
   const seekTo = (ms: number) => {
     const target = Math.max(0, duration > 0 ? Math.min(ms, duration - 1000) : ms);
-    if (converted) setConvertedSeek({ base: converted.baseUrl, startMs: target });
+    if (useVlc) {
+      updateVlc({ timeMs: target });
+      if (vlc.status === "readyToPlay") vlcRef.current?.seek(target, "time").catch(() => {});
+      else vlcPendingSeekMs.current = target;
+    } else if (converted) setConvertedSeek({ base: converted.baseUrl, startMs: target });
     else player.currentTime = target / 1000;
   };
+  const play = () => {
+    if (useVlc) vlcRef.current?.play().catch(() => {});
+    else player.play();
+  };
+  const pause = () => {
+    if (useVlc) vlcRef.current?.pause().catch(() => {});
+    else player.pause();
+  };
+
   const [reconnecting, setReconnecting] = useState(false);
+  const [handedOffFor, setHandedOffFor] = useState<string | null>(null);
   const reconnects = useRef({ count: 0, lastAt: 0 });
   // Position to restore once a reloaded (non-converted) stream is ready
   const pendingSeekMs = useRef<number | null>(null);
   const isRemote = !!streamUrl && streamUrl.startsWith("http");
-  const isBuffering = status === "loading" || reconnecting;
+  const isBuffering =
+    reconnecting || (useVlc ? vlc.status === "loading" || (vlc.buffering && !vlc.playing) : nativeStatus === "loading");
+  const canReconnect = () => {
+    if (Date.now() - reconnects.current.lastAt > RECONNECT_RESET_MS) reconnects.current.count = 0;
+    return isRemote && !!onReconnect && reconnects.current.count < MAX_RECONNECTS;
+  };
+
+  // The phone's player can't decode this video or audio: continue in VLC from the same spot
+  useEffect(() => {
+    if (useVlc || nativeStatus !== "error" || converted || !streamUrl) return;
+    if (!isDecoderError(nativeError?.message)) return;
+    // Decoder errors often come before anything played: keep the resume point then
+    const resumeMs = position > 0 ? position : media?.resumeFrom ?? 0;
+    setVlcStart({ base: streamUrl, startMs: resumeMs, attempt: 0 });
+    setNativeFailedFor(streamUrl);
+  }, [nativeStatus]);
 
   // Timeouts (server stalled) and 404s (server restarted or dropped an idle torrent) are
   // recovered by re-adding the torrent and reloading at the current position
   useEffect(() => {
-    if (status !== "error" || !isRemote || !onReconnect || reconnecting) return;
+    if (status !== "error" || reconnecting) return;
+    if (!useVlc && isDecoderError(nativeError?.message) && !converted) return; // switching to VLC
+    if (!canReconnect()) {
+      // VLC couldn't play it even after reconnecting: let the parent try the converted fallback
+      if (useVlc && onVlcFailed?.(position)) setHandedOffFor(streamUrl);
+      return;
+    }
     const now = Date.now();
-    if (now - reconnects.current.lastAt > RECONNECT_RESET_MS) reconnects.current.count = 0;
-    if (reconnects.current.count >= MAX_RECONNECTS) return;
     reconnects.current = { count: reconnects.current.count + 1, lastAt: now };
 
     const resumeMs = position;
     setReconnecting(true);
     (async () => {
       try {
-        await onReconnect(duration > 0 ? resumeMs / duration : 0);
+        await onReconnect!(duration > 0 ? resumeMs / duration : 0);
       } catch {
         // Reloading below still retries the stream; if it fails again the next attempt runs
       }
-      if (converted) {
+      if (useVlc && streamUrl) {
+        setVlcStart({ base: streamUrl, startMs: resumeMs, attempt: now });
+      } else if (converted) {
         setConvertedSeek({ base: converted.baseUrl, startMs: resumeMs, attempt: now });
       } else if (streamUrl) {
         pendingSeekMs.current = resumeMs;
@@ -168,21 +285,46 @@ const VideoPlayer = ({
   }, [status]);
 
   useEffect(() => {
-    if (status !== "readyToPlay" || pendingSeekMs.current === null) return;
+    if (useVlc || nativeStatus !== "readyToPlay" || pendingSeekMs.current === null) return;
     player.currentTime = pendingSeekMs.current / 1000;
     pendingSeekMs.current = null;
     player.play();
-  }, [status]);
+  }, [nativeStatus]);
 
   // Seeking before load can be reset by the player (local files especially), so apply it once ready
   useEffect(() => {
-    if (converted || status !== "readyToPlay" || !streamUrl || !media?.resumeFrom) return;
+    if (useVlc || converted || nativeStatus !== "readyToPlay" || !streamUrl || !media?.resumeFrom) return;
     if (resumeAppliedFor.current === streamUrl) return;
     resumeAppliedFor.current = streamUrl;
     if (Math.abs(player.currentTime * 1000 - media.resumeFrom) > 3000) {
       player.currentTime = media.resumeFrom / 1000;
     }
-  }, [status, streamUrl, media?.resumeFrom]);
+  }, [nativeStatus, streamUrl, media?.resumeFrom]);
+
+  // --- VLC events
+  const onVlcPlaying = () => {
+    updateVlc({ status: "readyToPlay", playing: true, buffering: false, error: null });
+    if (vlcPendingSeekMs.current !== null) {
+      const target = vlcPendingSeekMs.current;
+      vlcPendingSeekMs.current = null;
+      vlcRef.current?.seek(target, "time").catch(() => {});
+    }
+  };
+  const onVlcStopped = () => {
+    if (vlcErrored.current) return; // errors also stop the player; already handled
+    const nearEnd = vlc.lengthMs > 0 && vlc.timeMs >= vlc.lengthMs - VLC_END_SLACK_MS;
+    if (nearEnd || !isRemote) {
+      updateVlc({ playing: false, buffering: false });
+      return;
+    }
+    // A remote stream stopping mid-way means the connection dropped: treat it as an error
+    vlcErrored.current = true;
+    updateVlc({ status: "error", error: "The stream stopped unexpectedly.", playing: false });
+  };
+  const onVlcError = (message: string) => {
+    vlcErrored.current = true;
+    updateVlc({ status: "error", error: message || "VLC couldn't play this video.", playing: false });
+  };
 
   const saveProgress = () => {
     if (!media || position < MIN_SAVE_POSITION_MS || duration <= 0) return;
@@ -204,7 +346,7 @@ const VideoPlayer = ({
 
   useEffect(() => {
     if (isPlaying && Date.now() - lastSavedAt.current >= SAVE_INTERVAL_MS) saveProgress();
-  }, [currentTime, isPlaying]);
+  }, [position, isPlaying]);
 
   useEffect(() => {
     if (!onNearEnd || !streamUrl || duration <= 0 || position <= 0) return;
@@ -213,12 +355,12 @@ const VideoPlayer = ({
       nearEndFiredFor.current = streamUrl;
       onNearEnd();
     }
-  }, [currentTime, duration, streamUrl, onNearEnd]);
+  }, [position, duration, streamUrl, onNearEnd]);
 
   const goToEpisode = (go?: () => void) => {
     if (!go) return;
     saveProgress();
-    player.pause();
+    pause();
     go();
   };
 
@@ -228,6 +370,7 @@ const VideoPlayer = ({
       pendingSeekMs.current = null;
       setLocked(false);
       setConvertedSeek(null);
+      setVlcStart(null);
     }
   }, [visible]);
 
@@ -241,8 +384,8 @@ const VideoPlayer = ({
   }, [showControls, isPlaying, isSeeking]);
 
   const togglePlayPause = () => {
-    if (isPlaying) player.pause();
-    else player.play();
+    if (isPlaying) pause();
+    else play();
   };
 
   const handleSeek = (value: number) => {
@@ -252,13 +395,13 @@ const VideoPlayer = ({
 
   const handleClose = async () => {
     saveProgress();
-    player.pause();
+    pause();
     onClose();
   };
 
   const openInVlc = async () => {
     if (!streamUrl) return;
-    player.pause();
+    pause();
     try {
       await Linking.openURL(`vlc://${streamUrl}`);
     } catch {
@@ -286,14 +429,44 @@ const VideoPlayer = ({
       <StatusBar hidden />
       <View className="flex-1 bg-black">
         <View className="flex-1 justify-center items-center">
-          <VideoView
-            player={player}
-            style={{ width: "100%", height: "100%" }}
-            contentFit="contain"
-            nativeControls={false}
-            surfaceType="textureView"
-            pointerEvents="none"
-          />
+          {useVlc ? (
+            // Explicit full size: without it the VLC surface can collapse to 0x0 (audio only)
+            <LibVlcPlayerView
+              ref={vlcRef}
+              source={vlcSource}
+              style={{ width: "100%", height: "100%" }}
+              contentFit="contain"
+              options={isRemote ? VLC_HTTP_OPTIONS : VLC_FILE_OPTIONS}
+              tracks={VLC_TRACKS}
+              time={Math.floor(vlcStartMs)}
+              autoplay
+              pointerEvents="none"
+              onPlaying={onVlcPlaying}
+              onPaused={() => updateVlc({ playing: false })}
+              onStopped={onVlcStopped}
+              onBuffering={({ progress }) => updateVlc({ buffering: progress < 100 })}
+              onEncounteredError={({ message }) => onVlcError(message)}
+              onTimeChanged={({ value }) => updateVlc({ timeMs: value })}
+              onFirstPlay={({ length }) => {
+                if (length > 0) updateVlc({ lengthMs: length });
+              }}
+              onPositionChanged={({ value }) => {
+                // Some streams report no length up front; derive it from time / position
+                if (vlc.lengthMs <= 0 && value > 0.01 && vlc.timeMs > 0) {
+                  updateVlc({ lengthMs: Math.round(vlc.timeMs / value) });
+                }
+              }}
+            />
+          ) : (
+            <VideoView
+              player={player}
+              style={{ width: "100%", height: "100%" }}
+              contentFit="contain"
+              nativeControls={false}
+              surfaceType="textureView"
+              pointerEvents="none"
+            />
+          )}
           {/* The native video view swallows touches, so taps are caught by a layer above it */}
           <Pressable
             style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
@@ -306,14 +479,14 @@ const VideoPlayer = ({
             </View>
           )}
 
-          {status === "error" && !reconnecting && !(isRemote && onReconnect && reconnects.current.count < MAX_RECONNECTS) && (
+          {status === "error" && !reconnecting && !canReconnect() && handedOffFor !== streamUrl && !(!useVlc && !converted && isDecoderError(errorMessage ?? undefined)) && (
             <View className="absolute inset-0 justify-center items-center px-10" pointerEvents="none">
               <Ionicons name="alert-circle-outline" size={40} color="#F44336" />
               <Text
                 className="text-white text-sm mt-3 text-center"
                 style={{ fontFamily: "Poppins_400Regular" }}
               >
-                {error?.message ?? "This video couldn't be played. Try another source."}
+                {errorMessage ?? "This video couldn't be played. Try another source."}
               </Text>
             </View>
           )}
