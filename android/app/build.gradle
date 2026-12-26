@@ -112,6 +112,8 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+            // Dev builds install as a separate app ("TrueStream Dev"); release keeps the original id
+            applicationIdSuffix ".dev"
         }
         release {
             // Caution! In production, you need to generate your own keystore file.
