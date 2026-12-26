@@ -25,7 +25,7 @@ function sizeInGB(size: string): number | null {
 }
 
 // Above roughly 4 Mbps the torrent struggles to keep ahead of playback (e.g. a 3.3 GB episode).
-// Sizes stand in for bitrate: ~2 GB for a 45–60 min episode, ~5 GB for a 2–2.5 h movie.
+// Sizes stand in for bitrate: ~2 GB for a 45â€“60 min episode, ~5 GB for a 2â€“2.5 h movie.
 const HEAVY_GB = { episode: 2, movie: 5 };
 
 export type SourceKind = "movie" | "episode";

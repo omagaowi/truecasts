@@ -167,7 +167,7 @@ const QualityOption = ({
                 className="text-[#FFC107] text-xs ml-1"
                 style={{ fontFamily: "Poppins_400Regular" }}
               >
-                Heavy · may buffer
+                Heavy Â· may buffer
               </Text>
             </View>
           )}
