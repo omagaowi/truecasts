@@ -6,6 +6,7 @@ import {
   getExistingDownloadTasks,
   setConfig,
 } from "@kesha-antonov/react-native-background-downloader";
+import { PermissionsAndroid, Platform } from "react-native";
 import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system/legacy";
 import { addTorrent, getStreamUrl, selectFile, VideoFile } from "./api";
@@ -240,6 +241,14 @@ export function retryDownload(id: string) {
 }
 
 export async function requestDownloadPermissions() {
+  // Android 13+ hides the download progress notification without this
+  if (Platform.OS === "android" && Platform.Version >= 33) {
+    try {
+      await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    } catch {
+      // Downloads still run; there's just no notification
+    }
+  }
   try {
     await MediaLibrary.requestPermissionsAsync(false, ["video"]);
   } catch {
