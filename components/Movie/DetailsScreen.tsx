@@ -23,6 +23,7 @@ import {
 } from "~/lib/api";
 import ErrorState from "~/components/ErrorState";
 import { openQualitySheet } from "~/lib/qualitySheet";
+import { requestPlay } from "~/lib/playback";
 import { prefetchBestSource } from "~/lib/sources";
 import WatchlistButton from "~/components/WatchlistButton";
 import { useMovieResume } from "~/lib/playTarget";
@@ -356,7 +357,7 @@ const MovieDetails = () => {
             activeOpacity={0.8}
             className="bg-[#E53935] flex-row items-center justify-center rounded-md mx-[7px] min-w-[140px] px-5 h-[45px]"
             onPress={() =>
-              openQualitySheet({
+              requestPlay({
                 title: movie.title,
                 type: "movie",
                 tmdbId: movie.id,

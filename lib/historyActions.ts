@@ -1,11 +1,11 @@
 import { HistoryItem } from "./libraryStore";
-import { openQualitySheet } from "./qualitySheet";
+import { requestPlay } from "./playback";
 
 export const historyDetailsPath = (item: HistoryItem) =>
   item.season === null ? `/movie/${item.tmdb_id}` : `/series/${item.tmdb_id}`;
 
 export function playFromHistory(item: HistoryItem, fromStart = false) {
-  openQualitySheet({
+  requestPlay({
     title: item.title,
     type: item.season === null ? "movie" : "episode",
     tmdbId: item.tmdb_id,

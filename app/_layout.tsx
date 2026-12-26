@@ -24,6 +24,7 @@ import { useCallback, useMemo, useEffect } from "react";
 import NowPlaying from "~/components/NowPlaying";
 import DetailsBar from "~/components/Podcasts/DetailsBar";
 import QualitySheet from "~/components/QualitySheet";
+import PlayChoiceSheet from "~/components/PlayChoiceSheet";
 import StreamManager from "~/components/StreamManager";
 import {
   useFonts,
@@ -131,6 +132,7 @@ export default function RootLayout() {
         </Stack>
         <PortalHost />
         <QualitySheet />
+        <PlayChoiceSheet />
         <StreamManager />
       </ThemeProvider>
       <BottomSheet

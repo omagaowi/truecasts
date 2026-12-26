@@ -21,6 +21,7 @@ import {
 import { Episode, fetchSeason, fetchTV, Season, TVDetails } from "~/lib/api";
 import ErrorState from "~/components/ErrorState";
 import { openQualitySheet } from "~/lib/qualitySheet";
+import { requestPlay } from "~/lib/playback";
 import WatchlistButton from "~/components/WatchlistButton";
 import { useSeriesTarget } from "~/lib/playTarget";
 import { useLibraryStore } from "~/lib/libraryStore";
@@ -364,7 +365,7 @@ const SeriesDetails = () => {
               disabled={!target}
               onPress={() => {
                 if (!target) return;
-                openQualitySheet({
+                requestPlay({
                   title: series.title,
                   type: "episode",
                   tmdbId: series.id,
@@ -423,7 +424,7 @@ const SeriesDetails = () => {
             className="mb-7"
             onPress={() =>
               season &&
-              openQualitySheet({
+              requestPlay({
                 title: series.title,
                 type: "episode",
                 tmdbId: series.id,

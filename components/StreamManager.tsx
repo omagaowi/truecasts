@@ -4,6 +4,7 @@ import { useStream, EpisodeTarget } from "~/lib/useStream";
 import { TorrentOption } from "~/lib/qualitySheet";
 import { resolutionFloor, resolutionOf } from "~/lib/sources";
 import { EpisodeRef, getNeighbors, prepareEpisode } from "~/lib/episodes";
+import { downloadId, useDownloadsStore } from "~/lib/downloadsStore";
 import StreamLoader from "./StreamLoader";
 import VideoPlayer, { PlaybackMedia } from "./VideoPlayer";
 
@@ -25,6 +26,14 @@ export const startStreamFromQuality: StartStream = (option, title, target, media
   streamManagerCallback?.(option, title, target, media);
 };
 
+type StartLocal = (fileUri: string, title: string, media: PlaybackMedia) => void;
+let localPlaybackCallback: StartLocal | null = null;
+
+// Plays a downloaded file directly, with no torrent or server involved
+export const startLocalPlayback: StartLocal = (fileUri, title, media) => {
+  localPlaybackCallback?.(fileUri, title, media);
+};
+
 const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   const stream = useStream();
   const [title, setTitle] = useState<string>("");
@@ -38,6 +47,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
     next: null,
   });
   const [episodeError, setEpisodeError] = useState<string | null>(null);
+  const [localUrl, setLocalUrl] = useState<string | null>(null);
   const lastEpisodeRequest = useRef<EpisodeRef | null>(null);
 
   const handleStartStream = useCallback(
@@ -47,6 +57,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       target?: EpisodeTarget,
       nextMedia?: PlaybackMedia
     ) => {
+      setLocalUrl(null);
       setTitle(displayTitle);
       setCurrentOption(option);
       setCurrentTarget(target);
@@ -68,6 +79,22 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
   );
 
   streamManagerCallback = handleStartStream;
+
+  const handleLocalPlayback = useCallback<StartLocal>(
+    (fileUri, displayTitle, nextMedia) => {
+      stream.reset();
+      setEpisodeError(null);
+      setShowLoader(false);
+      setCurrentOption(null);
+      setTitle(displayTitle);
+      setMedia(nextMedia);
+      setLocalUrl(fileUri);
+      setShowPlayer(true);
+      onStreamStart?.();
+    },
+    [stream, onStreamStart]
+  );
+  localPlaybackCallback = handleLocalPlayback;
 
   // Landscape from the moment the player first opens until the user leaves, so switching
   // episodes (player -> loader -> player) doesn't flip back to portrait in between
@@ -97,6 +124,10 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
 
   const prepareNext = useCallback(() => {
     if (!media || !neighbors.next) return;
+    const nextDownload = useDownloadsStore
+      .getState()
+      .items.find((d) => d.id === downloadId(media.tmdb_id, neighbors.next!.season, neighbors.next!.episode));
+    if (nextDownload?.status === "completed") return;
     prepareEpisode(media.tmdb_id, neighbors.next, floor).catch(() => {});
   }, [media, neighbors.next, floor]);
 
@@ -105,6 +136,23 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       if (!media) return;
       lastEpisodeRequest.current = ref;
       const displayTitle = `${media.title} S${ref.season}E${ref.episode}`;
+
+      // Prev/Next uses the downloaded copy when there is one
+      const downloaded = useDownloadsStore
+        .getState()
+        .items.find((d) => d.id === downloadId(media.tmdb_id, ref.season, ref.episode));
+      if (downloaded?.status === "completed" && downloaded.file_uri) {
+        handleLocalPlayback(downloaded.file_uri, displayTitle, {
+          tmdb_id: media.tmdb_id,
+          title: media.title,
+          poster: media.poster,
+          season: ref.season,
+          episode: ref.episode,
+          episodeTitle: downloaded.episode_title ?? undefined,
+        });
+        return;
+      }
+
       setTitle(displayTitle);
       setEpisodeError(null);
       stream.reset();
@@ -125,7 +173,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
         setEpisodeError(err instanceof Error ? err.message : "Couldn't load that episode.");
       }
     },
-    [media, floor, stream, handleStartStream]
+    [media, floor, stream, handleStartStream, handleLocalPlayback]
   );
 
   const handleClose = useCallback(() => {
@@ -135,6 +183,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
     setEpisodeError(null);
     stream.reset();
     setCurrentOption(null);
+    setLocalUrl(null);
     onStreamEnd?.();
   }, [stream, onStreamEnd]);
 
@@ -163,7 +212,7 @@ const StreamManager = ({ onStreamStart, onStreamEnd }: StreamManagerProps) => {
       />
       <VideoPlayer
         visible={showPlayer}
-        streamUrl={stream.streamUrl}
+        streamUrl={localUrl ?? stream.streamUrl}
         title={title}
         media={media}
         hasPrev={isEpisode && !!neighbors.prev}
